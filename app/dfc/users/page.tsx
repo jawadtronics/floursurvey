@@ -33,6 +33,8 @@ export default function ManageUsersPage() {
   const [roleF, setRoleF] = useState("all");
   const [zoneF, setZoneF] = useState("all");
   const [q, setQ] = useState("");
+  // Shops created by an advance upload still need zone / licence / map pin.
+  const [onlyIncomplete, setOnlyIncomplete] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
@@ -69,10 +71,13 @@ export default function ManageUsersPage() {
     if (!["flour_mill", "shopkeeper", "survey", "visitor"].includes(u.role)) return false;
     if (roleF !== "all" && u.role !== roleF) return false;
     if (zoneF !== "all" && !zoneList(u).includes(zoneF)) return false;
+    if (onlyIncomplete && !u.needs_details) return false;
     if (q && !`${u.full_name} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
       return false;
     return true;
   });
+
+  const incomplete = users.filter((u) => u.needs_details && u.is_active);
 
   function exportUsers() {
     const maps = (u: Profile) =>
@@ -101,6 +106,30 @@ export default function ManageUsersPage() {
         <Button onClick={() => { setEditing(null); setFormOpen(true); }}>+ Register New User</Button>
       </PageHeader>
 
+      {incomplete.length > 0 && (
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-lg">⚠️</span>
+            <div className="flex-1">
+              <p className="text-sm font-semibold text-amber-900">
+                {incomplete.length} shop{incomplete.length === 1 ? "" : "s"} need{incomplete.length === 1 ? "s" : ""} details
+              </p>
+              <p className="text-xs text-amber-800">
+                Created from an advance upload. Add the zone, licence number and map pin —
+                until a zone is set, no survey person can be sent to the shop.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => { setOnlyIncomplete(true); setRoleF("shopkeeper"); }}
+            >
+              Show them
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Card className="mb-4 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / phone / licence / shop" /></Field>
@@ -122,6 +151,16 @@ export default function ManageUsersPage() {
             </Select>
           </Field>
         </div>
+        {onlyIncomplete && (
+          <div className="mt-3">
+            <button
+              onClick={() => setOnlyIncomplete(false)}
+              className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-800 hover:bg-amber-200"
+            >
+              Showing only shops that need details — clear ✕
+            </button>
+          </div>
+        )}
       </Card>
 
       {filtered.length === 0 ? (
@@ -139,6 +178,11 @@ export default function ManageUsersPage() {
                   <Td className="font-medium">
                     {u.full_name}
                     {u.shop_name && <span className="block text-xs text-gray-400">{u.shop_name}</span>}
+                    {u.needs_details && (
+                      <span className="mt-0.5 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        needs details
+                      </span>
+                    )}
                   </Td>
                   <Td>{ROLE_LABEL[u.role]}</Td>
                   <Td>{u.district ?? "—"}</Td>

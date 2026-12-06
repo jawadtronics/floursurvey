@@ -70,6 +70,18 @@ export default function DistrictsPage() {
     setZCtx(null); load();
   }
 
+  /** Deprecating a zone only hides it from future pickers; everything already
+   *  assigned to it — shops, surveyors, advances, surveys — is left untouched. */
+  async function toggleZone(z: Zone) {
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("admin_set_zone_active", {
+      p_id: z.id, p_active: z.is_active === false,
+    });
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    setZCtx(null); load();
+  }
+
   if (loading) return <Spinner />;
 
   return (
@@ -90,15 +102,32 @@ export default function DistrictsPage() {
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
-                {dz.map((z) => (
-                  <button key={z.id} onClick={() => openZone(d, z)}
-                    className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-gray-50 px-3 py-1 text-sm text-gray-700 hover:border-emerald-300 hover:bg-emerald-50">
-                    📍 {z.name}
-                    <span className="text-xs text-gray-400">edit</span>
-                  </button>
-                ))}
+                {dz.map((z) => {
+                  const dead = z.is_active === false;
+                  return (
+                    <button key={z.id} onClick={() => openZone(d, z)}
+                      title={dead ? "Deprecated — kept on existing records but no longer offered" : "Edit this zone"}
+                      className={
+                        "inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm " +
+                        (dead
+                          ? "border-gray-200 bg-gray-100 text-gray-400 line-through hover:border-gray-300"
+                          : "border-gray-200 bg-gray-50 text-gray-700 hover:border-emerald-300 hover:bg-emerald-50")
+                      }>
+                      📍 {z.name}
+                      <span className="text-xs text-gray-400 no-underline">
+                        {dead ? "deprecated" : "edit"}
+                      </span>
+                    </button>
+                  );
+                })}
                 {dz.length === 0 && <span className="text-sm text-gray-400">No zones yet.</span>}
               </div>
+              {dz.some((z) => z.is_active === false) && (
+                <p className="mt-2 text-xs text-gray-400">
+                  Struck-through zones are deprecated: they can&apos;t be picked for anyone new,
+                  but every record already in them is unchanged.
+                </p>
+              )}
               <div className="mt-3">
                 <Button variant="secondary" size="sm" onClick={() => openZone(d, null)}>+ Add Zone</Button>
               </div>
@@ -124,6 +153,36 @@ export default function DistrictsPage() {
         <Field label="Zone name" required>
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Saddar" />
         </Field>
+        {zCtx?.zone && (
+          <div className="mt-4 rounded-lg bg-gray-50 p-3">
+            {zCtx.zone.is_active === false ? (
+              <>
+                <p className="text-sm text-gray-700">
+                  This zone is <strong>deprecated</strong> — it isn&apos;t offered when
+                  registering or editing anyone. Restoring makes it selectable again.
+                </p>
+                <div className="mt-2">
+                  <Button variant="secondary" size="sm" onClick={() => toggleZone(zCtx.zone!)} disabled={busy}>
+                    ↩ Restore this zone
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-gray-700">
+                  Deprecating stops this zone being chosen for anyone from now on. Shops,
+                  survey persons, advances and surveys already in it keep it exactly as
+                  they are, and nothing is deleted.
+                </p>
+                <div className="mt-2">
+                  <Button variant="danger" size="sm" onClick={() => toggleZone(zCtx.zone!)} disabled={busy}>
+                    ⊘ Deprecate this zone
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
         {err && <div className="mt-2"><Alert tone="error">{err}</Alert></div>}
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="secondary" onClick={() => setZCtx(null)} disabled={busy}>Cancel</Button>

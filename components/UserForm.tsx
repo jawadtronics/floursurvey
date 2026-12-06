@@ -51,6 +51,8 @@ export interface Zone {
   id: string;
   district_id: string;
   name: string;
+  /** false = deprecated: kept on existing records, never offered again. */
+  is_active?: boolean;
 }
 export interface District {
   id: string;
@@ -115,8 +117,13 @@ export function UserForm({
   const visitorDistricts = isVisitor ? (lockedDistrict ? [lockedDistrict] : supDistricts) : [];
 
   const effDistrict = lockedDistrict ?? district;
+  // Zones this person already holds stay listed even once deprecated, so an
+  // existing shop or surveyor can still be edited without being moved.
+  const held = editing ? zoneList(editing) : [];
   const zoneOptions = zones.filter(
-    (z) => districts.find((d) => d.name === effDistrict)?.id === z.district_id
+    (z) =>
+      districts.find((d) => d.name === effDistrict)?.id === z.district_id &&
+      (z.is_active !== false || held.includes(z.name))
   );
 
   function validate(): string | null {
@@ -268,7 +275,11 @@ export function UserForm({
               <Field label="Zone" required>
                 <Select value={zone} onChange={(e) => setZone(e.target.value)} disabled={!effDistrict}>
                   <option value="">Select zone…</option>
-                  {zoneOptions.map((z) => <option key={z.id} value={z.name}>{z.name}</option>)}
+                  {zoneOptions.map((z) => (
+                    <option key={z.id} value={z.name}>
+                      {z.name}{z.is_active === false ? " (deprecated)" : ""}
+                    </option>
+                  ))}
                 </Select>
               </Field>
             )}
@@ -308,7 +319,7 @@ export function UserForm({
                           )
                         }
                       />
-                      {z.name}
+                      {z.name}{z.is_active === false ? " (deprecated)" : ""}
                     </label>
                   );
                 })}

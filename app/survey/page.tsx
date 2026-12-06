@@ -16,8 +16,21 @@ import {
 import { Modal } from "@/components/Modal";
 import { MapView, type MapPin } from "@/components/MapView";
 import { PhotoCapture, type Photo } from "@/components/PhotoCapture";
-import { ageSince } from "@/lib/format";
 import type { PendingShop } from "@/lib/types";
+
+/**
+ * Surveys are allotted from the day's EXPECTED ADVANCES and may only be
+ * recorded between 8am and 8pm Karachi time. The server enforces both rules;
+ * this mirrors the clock so the screen can explain itself.
+ */
+function karachiHour(): number {
+  const t = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Karachi", hour12: false });
+  return Number(t.slice(0, 2));
+}
+function windowOpen(): boolean {
+  const h = karachiHour();
+  return h >= 8 && h < 20;
+}
 
 export default function SurveyPendingPage() {
   const supabase = useMemo(() => createClient(), []);
@@ -26,6 +39,7 @@ export default function SurveyPendingPage() {
   const [view, setView] = useState<"list" | "map">("list");
   const [active, setActive] = useState<PendingShop | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
+  const [open, setOpen] = useState(windowOpen());
 
   const load = useCallback(async () => {
     const { data } = await supabase
@@ -38,8 +52,9 @@ export default function SurveyPendingPage() {
 
   useEffect(() => {
     load();
-    // live-ish refresh: the list is driven by shopkeeper RECEIVED taps
-    const t = setInterval(load, 20000);
+    // live-ish refresh: a mill can add an expected advance at any time, and
+    // the 8pm cutoff has to take effect without a page reload.
+    const t = setInterval(() => { setOpen(windowOpen()); load(); }, 20000);
     return () => clearInterval(t);
   }, [load]);
 
@@ -50,14 +65,14 @@ export default function SurveyPendingPage() {
       lat: s.latitude as number,
       lng: s.longitude as number,
       title: s.shop_name ?? s.shopkeeper_name,
-      subtitle: `${s.shopkeeper_name} · pending ${ageSince(s.pending_since)}`,
+      subtitle: `${s.shopkeeper_name} · flour expected today`,
     }));
 
   return (
     <div>
       <PageHeader
-        title="Pending Shops in My Zone"
-        subtitle="Visit each shop and record what the shopkeeper reports. You never see the system figures."
+        title="Today's Shops in My Zones"
+        subtitle="Shops flour is expected at today. Visit each one and record what the shopkeeper reports — you never see the system figures."
       >
         <div className="flex rounded-lg border border-gray-300 p-0.5">
           <button
@@ -81,6 +96,14 @@ export default function SurveyPendingPage() {
         </div>
       </PageHeader>
 
+      {!open && (
+        <div className="mb-4">
+          <Alert tone="info">
+            Surveying is closed. Surveys can only be recorded between 8am and 8pm.
+          </Alert>
+        </div>
+      )}
+
       {banner && (
         <div className="mb-4">
           <Alert tone="success">{banner}</Alert>
@@ -91,8 +114,9 @@ export default function SurveyPendingPage() {
         <Spinner />
       ) : shops.length === 0 ? (
         <EmptyState>
-          No shops are waiting for a survey right now. Shops appear here the moment a
-          shopkeeper acknowledges a delivery.
+          {open
+            ? "No shops are waiting for a survey right now. Shops appear here when a mill commits flour to them for today."
+            : "Surveying is open between 8am and 8pm. Today's shops will appear here at 8am."}
         </EmptyState>
       ) : view === "map" ? (
         <Card className="p-3">
@@ -109,8 +133,8 @@ export default function SurveyPendingPage() {
                 <div className="text-sm text-gray-600">{s.shopkeeper_name}</div>
                 <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
                   <span className="rounded bg-gray-100 px-2 py-0.5">{s.zone}</span>
-                  <span className="rounded bg-amber-100 px-2 py-0.5 text-amber-700">
-                    pending {ageSince(s.pending_since)}
+                  <span className="rounded bg-emerald-100 px-2 py-0.5 text-emerald-700">
+                    flour expected today
                   </span>
                 </div>
               </div>
@@ -125,7 +149,7 @@ export default function SurveyPendingPage() {
                     View on Map
                   </a>
                 )}
-                <Button className="flex-1" size="sm" onClick={() => setActive(s)}>
+                <Button className="flex-1" size="sm" onClick={() => setActive(s)} disabled={!open}>
                   Survey
                 </Button>
               </div>

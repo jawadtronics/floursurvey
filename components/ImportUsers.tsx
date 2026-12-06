@@ -68,7 +68,8 @@ export function ImportUsers({
   const [importing, setImporting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const zoneNames = zones.map((z) => z.name);
+  // Deprecated zones are not offered to new users, so they are not valid here.
+  const zoneNames = zones.filter((z) => z.is_active !== false).map((z) => z.name);
   const exampleZone = zoneNames[0] ?? "Zone A";
 
   /** A survey person may cover several zones, written in one cell and

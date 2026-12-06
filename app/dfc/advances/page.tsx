@@ -8,9 +8,9 @@ export default function DfcAdvances() {
     <div>
       <PageHeader
         title="Expected Advances"
-        subtitle="What each mill has declared it will supply, and how much it has actually issued. Only a Supervisor can change these."
+        subtitle="What each mill has declared it will supply, and how much it has actually issued. Enter a mill's day from a sheet or one shop at a time; only a Supervisor can change a line afterwards."
       />
-      <AdvancesView />
+      <AdvancesView canImport />
     </div>
   );
 }

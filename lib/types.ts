@@ -66,6 +66,8 @@ export interface Profile {
   can_reactivate?: boolean;
   supervision_districts?: string[] | null;
   visitor_any_date?: boolean;
+  /** Shop created from an advance upload: still missing zone / licence / pin. */
+  needs_details?: boolean;
 }
 
 export interface EffectiveLine {
@@ -110,6 +112,8 @@ export interface PendingShop {
   longitude: number | null;
   pending_deliveries: number;
   pending_since: string;
+  /** The day flour is expected — surveys are allotted from expected advances. */
+  supply_date: string;
 }
 
 export interface ReconRow {
@@ -131,6 +135,11 @@ export interface ReconRow {
   survey_photo_lat: number | null;
   survey_photo_lng: number | null;
   source: "survey" | "dfc";
+  /** Bags the mills had committed for that shop that day. Null on surveys
+   *  recorded before allotment moved to expected advances. */
+  expected_bags: number | null;
+  expected_variance_bags: number | null;
+  abs_expected_variance_bags: number | null;
 }
 
 export interface SurveyRow {

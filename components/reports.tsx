@@ -22,7 +22,7 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
-import { downloadCsv, fmtDate, fmtDateTime, ageSince, daysSince } from "@/lib/format";
+import { downloadCsv, fmtDate, fmtDateTime } from "@/lib/format";
 import {
   isSeriousVariance,
   type EffectiveLine,
@@ -150,7 +150,6 @@ function ShopLink({ name, lat, lng }: { name: string; lat: number | null; lng: n
   );
 }
 
-const PENDING_ALERT_DAYS = 3; // Q15
 
 function useEffectiveLines() {
   const supabase = useMemo(() => createClient(), []);
@@ -371,7 +370,12 @@ export function PendingReport() {
   useEffect(() => {
     (async () => {
       const all = await fetchAll<PendingShop>(supabase, "v_survey_pending", ["shopkeeper_id"]);
-      all.sort((a, b) => (a.pending_since < b.pending_since ? -1 : a.pending_since > b.pending_since ? 1 : 0));
+      // The queue is today's expected advances only, so order by zone and name
+      // rather than by age — there is no backlog to rank any more.
+      all.sort((a, b) =>
+        (a.zone ?? "").localeCompare(b.zone ?? "") ||
+        (a.shop_name ?? a.shopkeeper_name).localeCompare(b.shop_name ?? b.shopkeeper_name)
+      );
       setShops(all);
     })();
   }, [supabase]);
@@ -380,39 +384,38 @@ export function PendingReport() {
 
   function exportCsv() {
     downloadCsv("pending_surveys.csv", [
-      ["Shop", "Shopkeeper", "Zone", "District", "Pending deliveries", "Waiting"],
-      ...shops!.map((s) => [s.shop_name, s.shopkeeper_name, s.zone, s.district, s.pending_deliveries, ageSince(s.pending_since)]),
+      ["Shop", "Shopkeeper", "Zone", "District", "Mills expecting", "Expected on"],
+      ...shops!.map((s) => [s.shop_name, s.shopkeeper_name, s.zone, s.district, s.pending_deliveries, s.supply_date]),
     ]);
   }
 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm text-gray-500">{shops.length} shops awaiting a survey</span>
+        <span className="text-sm text-gray-500">
+          {shops.length} shops expecting flour today and not yet surveyed
+        </span>
         <ExportButton onClick={exportCsv} />
       </div>
-      {shops.length === 0 ? <EmptyState>No shops awaiting a survey.</EmptyState> : (
+      {shops.length === 0 ? (
+        <EmptyState>No shops are expecting flour today, or all of them have been surveyed.</EmptyState>
+      ) : (
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Shop</Th><Th>Shopkeeper</Th><Th>Zone</Th><Th className="text-right">Deliveries</Th><Th>Waiting</Th>
+              <Th>Shop</Th><Th>Shopkeeper</Th><Th>Zone</Th>
+              <Th className="text-right">Mills expecting</Th><Th>Expected on</Th>
             </tr></thead>
             <tbody>
-              {shops.map((s) => {
-                const overdue = daysSince(s.pending_since) >= PENDING_ALERT_DAYS;
-                return (
-                  <tr key={s.shopkeeper_id} className={overdue ? "bg-amber-50/50" : ""}>
-                    <Td className="font-medium">{s.shop_name}</Td>
-                    <Td>{s.shopkeeper_name}</Td>
-                    <Td>{s.zone}</Td>
-                    <Td className="text-right">{s.pending_deliveries}</Td>
-                    <Td>
-                      {ageSince(s.pending_since)}{" "}
-                      {overdue && <Badge color="amber">overdue</Badge>}
-                    </Td>
-                  </tr>
-                );
-              })}
+              {shops.map((s) => (
+                <tr key={s.shopkeeper_id}>
+                  <Td className="font-medium">{s.shop_name}</Td>
+                  <Td>{s.shopkeeper_name}</Td>
+                  <Td>{s.zone}</Td>
+                  <Td className="text-right">{s.pending_deliveries}</Td>
+                  <Td className="text-gray-500">{fmtDate(s.supply_date)}</Td>
+                </tr>
+              ))}
             </tbody>
           </TableWrap>
         </Card>
@@ -429,7 +432,10 @@ export function ReconciliationReport({ notices = false }: { notices?: boolean })
   useEffect(() => {
     (async () => {
       const all = await fetchAll<ReconRow>(supabase, "v_reconciliation", ["survey_id"]);
-      all.sort((a, b) => b.abs_variance_bags - a.abs_variance_bags);
+      // Worst-first on the expected-flour gap where we have it (the measure the
+      // new allotment rule is built around), falling back to the issued gap.
+      const worst = (r: ReconRow) => r.abs_expected_variance_bags ?? r.abs_variance_bags;
+      all.sort((a, b) => worst(b) - worst(a));
       setRows(all);
     })();
   }, [supabase]);
@@ -438,8 +444,11 @@ export function ReconciliationReport({ notices = false }: { notices?: boolean })
 
   function exportCsv() {
     downloadCsv("reconciliation.csv", [
-      ["Surveyed", "Shop", "Shopkeeper", "Zone", "Surveyor", "Bags Received", "Survey Declaration", "Variance"],
-      ...rows!.map((r) => [fmtDateTime(r.surveyed_at), r.shop_name, r.shopkeeper_name, r.zone, r.survey_person_name, r.received_bags, r.declared_bags, r.variance_bags]),
+      ["Surveyed", "Shop", "Shopkeeper", "Zone", "Surveyor", "Bags Expected", "Bags Received",
+       "Survey Declaration", "Variance vs Expected", "Variance vs Received"],
+      ...rows!.map((r) => [fmtDateTime(r.surveyed_at), r.shop_name, r.shopkeeper_name, r.zone,
+        r.survey_person_name, r.expected_bags ?? "", r.received_bags, r.declared_bags,
+        r.expected_variance_bags ?? "", r.variance_bags]),
     ]);
   }
 
@@ -447,7 +456,9 @@ export function ReconciliationReport({ notices = false }: { notices?: boolean })
     <div>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm text-gray-500">
-          {rows.length} reconciled receipts · sorted worst-first
+          {rows.length} reconciled surveys · worst-first ·{" "}
+          <strong>Expected</strong> = bags the mills committed that day,{" "}
+          <strong>Received</strong> = bags the shopkeeper acknowledged
         </span>
         <ExportButton onClick={exportCsv} />
       </div>
@@ -456,21 +467,44 @@ export function ReconciliationReport({ notices = false }: { notices?: boolean })
           <TableWrap>
             <thead><tr>
               <Th>Surveyed</Th><Th>Shop</Th><Th>Zone</Th><Th>Surveyor</Th>
-              <Th className="text-right">Received</Th><Th className="text-right">Declared</Th>
-              <Th className="text-right">Variance</Th><Th>Flag</Th><Th>Photo</Th><Th>Notice</Th>
+              <Th className="text-right">Expected</Th><Th className="text-right">Received</Th>
+              <Th className="text-right">Declared</Th>
+              <Th className="text-right">vs Expected</Th><Th className="text-right">vs Received</Th>
+              <Th>Flag</Th><Th>Photo</Th><Th>Notice</Th>
             </tr></thead>
             <tbody>
               {rows.map((r) => {
-                const serious = isSeriousVariance(r.received_bags, r.declared_bags);
+                // Flag on the expected gap where we have it; otherwise the old basis.
+                const serious =
+                  r.expected_bags != null
+                    ? isSeriousVariance(r.expected_bags, r.declared_bags)
+                    : isSeriousVariance(r.received_bags, r.declared_bags);
                 return (
                   <tr key={r.survey_id} className={serious ? "bg-red-50/50" : ""}>
                     <Td>{fmtDate(r.surveyed_at)}</Td>
                     <Td className="font-medium">{r.shop_name}<span className="block text-xs"><ShopLink name={r.shopkeeper_name} lat={r.shop_latitude} lng={r.shop_longitude} /></span></Td>
                     <Td>{r.zone}</Td>
                     <Td>{r.survey_person_name ?? "—"} {r.source === "dfc" && <Badge color="blue">DFC entry</Badge>}</Td>
+                    <Td className="text-right">{r.expected_bags ?? "—"}</Td>
                     <Td className="text-right">{r.received_bags}</Td>
                     <Td className="text-right">{r.declared_bags}</Td>
-                    <Td className={"text-right font-semibold " + (r.variance_bags === 0 ? "text-gray-700" : "text-red-600")}>
+                    <Td
+                      className={
+                        "text-right font-semibold " +
+                        (r.expected_variance_bags == null
+                          ? "text-gray-400"
+                          : r.expected_variance_bags === 0
+                            ? "text-gray-700"
+                            : "text-red-600")
+                      }
+                    >
+                      {r.expected_variance_bags == null
+                        ? "—"
+                        : r.expected_variance_bags > 0
+                          ? `+${r.expected_variance_bags}`
+                          : r.expected_variance_bags}
+                    </Td>
+                    <Td className={"text-right " + (r.variance_bags === 0 ? "text-gray-700" : "text-red-600")}>
                       {r.variance_bags > 0 ? `+${r.variance_bags}` : r.variance_bags}
                     </Td>
                     <Td>{serious ? <Badge color="red">Investigate</Badge> : <Badge color="green">OK</Badge>}</Td>
@@ -734,7 +768,7 @@ export function MissedSurveysReport({ canFill = false }: { canFill?: boolean }) 
 
   function exportCsv() {
     downloadCsv("missed_surveys.csv", [
-      ["Shop", "Shopkeeper", "Latitude", "Longitude", "Zone", "District", "Assigned surveyor", "Missed deliveries", "Missed bags", "Oldest issue"],
+      ["Shop", "Shopkeeper", "Latitude", "Longitude", "Zone", "District", "Assigned surveyor", "Missed days", "Missed bags", "Oldest expected date"],
       ...rows!.map((r) => [r.shop_name, r.shopkeeper_name, r.latitude, r.longitude, r.zone, r.district, r.surveyor_name, r.missed_lines, r.missed_bags, r.oldest_issue_date]),
     ]);
   }
@@ -742,7 +776,9 @@ export function MissedSurveysReport({ canFill = false }: { canFill?: boolean }) 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-sm text-gray-500">{rows.length} shop(s) whose same-day survey window lapsed</span>
+        <span className="text-sm text-gray-500">
+          {rows.length} shop(s) where flour was expected but the 8am–8pm survey window closed unvisited
+        </span>
         <ExportButton onClick={exportCsv} />
       </div>
       {rows.length === 0 ? <EmptyState>No missed surveys. 🎉</EmptyState> : (
@@ -750,7 +786,7 @@ export function MissedSurveysReport({ canFill = false }: { canFill?: boolean }) 
           <TableWrap>
             <thead><tr>
               <Th>Shop</Th><Th>Zone</Th><Th>Assigned surveyor</Th>
-              <Th className="text-right">Deliveries</Th><Th className="text-right">Bags</Th><Th>Since</Th>
+              <Th className="text-right">Missed days</Th><Th className="text-right">Bags</Th><Th>Oldest</Th>
               {canFill && <Th></Th>}
             </tr></thead>
             <tbody>

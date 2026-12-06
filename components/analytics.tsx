@@ -179,7 +179,7 @@ function SurveyorDetail({
 
   function exportCsv() {
     downloadCsv(`surveyor_${stat.survey_person_name}.csv`, [
-      ["Shopkeeper", "Shop", "Latitude", "Longitude", "Zone", "Assigned", "Surveyed", "Issued bags",
+      ["Shopkeeper", "Shop", "Latitude", "Longitude", "Zone", "Assigned", "Surveyed", "Expected bags",
        "Visited", "Surveys", "Last survey", "Declared bags"],
       ...list.map((r) => [
         r.shopkeeper_name, r.shop_name, r.latitude, r.longitude, r.zone,
@@ -239,7 +239,7 @@ function SurveyorDetail({
             <thead><tr>
               <Th>Shop</Th><Th>Zone</Th>
               <Th className="text-right">Assigned</Th><Th className="text-right">Surveyed</Th>
-              <Th className="text-right">Issued bags</Th>
+              <Th className="text-right">Expected bags</Th>
               <Th className="text-right">Declared</Th>
               <Th>Last survey</Th><Th>Status</Th>
             </tr></thead>

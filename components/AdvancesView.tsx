@@ -20,6 +20,7 @@ import {
 import { Modal } from "@/components/Modal";
 import { GroupedBarChart, type BarGroup } from "@/components/BarChart";
 import { ZoneShopMap, type ZoneShop } from "@/components/ZoneShopMap";
+import { AdvanceManualAdd, AdvanceUpload, downloadAdvanceSample, type MillOption } from "@/components/AdvanceImport";
 import { fetchAll } from "@/lib/fetchAll";
 import { downloadCsv, fmtDate } from "@/lib/format";
 import type { AdvanceRow } from "@/lib/types";
@@ -173,12 +174,15 @@ export function AdvancesView({
   canEdit = false,
   visitor = false,
   canAnyDate = true,
+  canImport = false,
 }: {
   canEdit?: boolean;
   /** Visitor mode: read-only, shows Address + Cell instead of Issued + Variance. */
   visitor?: boolean;
   /** When false (visitor without the permission) the view is locked to today. */
   canAnyDate?: boolean;
+  /** DFC only: bulk upload and manual entry of a mill's expected advances. */
+  canImport?: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<AdvanceRow[] | null>(null);
@@ -190,6 +194,9 @@ export function AdvancesView({
   const [reDate, setReDate] = useState<{ advance_id: string; supply_date: string; mill_name: string } | null>(null);
   const [addTo, setAddTo] = useState<{ advance_id: string; supply_date: string } | null>(null);
   const [banner, setBanner] = useState<{ tone: "success" | "error"; msg: string } | null>(null);
+  const [millOptions, setMillOptions] = useState<MillOption[]>([]);
+  const [upload, setUpload] = useState(false);
+  const [manual, setManual] = useState(false);
 
   const load = useCallback(async () => {
     const all = await fetchAll<AdvanceRow>(supabase, "v_advances", ["advance_id", "shopkeeper_id"]);
@@ -205,6 +212,12 @@ export function AdvancesView({
         "id, full_name, shop_name, zone, district, address, phone, latitude, longitude, role, is_active"
       );
       setShops(users.filter((u) => u.role === "shopkeeper" && u.is_active));
+      setMillOptions(
+        users
+          .filter((u) => u.role === "flour_mill" && u.is_active)
+          .map((u) => ({ id: u.id, name: u.full_name }))
+          .sort((a, b) => a.name.localeCompare(b.name))
+      );
     }
   }, [supabase, visitor]);
 
@@ -286,7 +299,38 @@ export function AdvancesView({
             <Button variant="secondary" size="sm" onClick={exportCsv}>⬇ Export CSV</Button>
           </div>
         </div>
+
+        {canImport && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4">
+            <span className="mr-1 text-sm font-medium text-gray-700">Daily entry</span>
+            <Button variant="secondary" size="sm" onClick={downloadAdvanceSample}>
+              ⬇ Sample file
+            </Button>
+            <Button size="sm" onClick={() => setUpload(true)}>⬆ Upload a day&apos;s advances</Button>
+            <Button variant="secondary" size="sm" onClick={() => setManual(true)}>
+              + Add one shop
+            </Button>
+            <span className="text-xs text-gray-400">
+              Accepted on the sheet&apos;s own date or the day before
+            </span>
+          </div>
+        )}
       </Card>
+
+      {upload && (
+        <AdvanceUpload
+          onClose={() => setUpload(false)}
+          onDone={() => { setBanner({ tone: "success", msg: "Expected advances imported." }); load(); }}
+        />
+      )}
+
+      {manual && (
+        <AdvanceManualAdd
+          mills={millOptions}
+          onClose={() => setManual(false)}
+          onDone={(msg) => { setManual(false); setBanner({ tone: "success", msg }); load(); }}
+        />
+      )}
 
       {grouped.size === 0 ? (
         <EmptyState>No expected advances match these filters.</EmptyState>
