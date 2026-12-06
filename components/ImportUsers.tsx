@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Alert, Button, Card, Td, Th, TableWrap } from "@/components/ui";
 import { Modal } from "@/components/Modal";
-import { downloadCsv } from "@/lib/format";
+import { downloadXlsx, readXlsx } from "@/lib/xlsx";
 import type { Zone } from "@/components/UserForm";
 
 type ImportType = "shopkeeper" | "flour_mill" | "survey";
@@ -38,13 +38,23 @@ function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((x) => x.trim().length > 0));
 }
 
-function toObjects(text: string): Row[] {
-  const grid = parseCsv(text);
+/**
+ * Excel drops the leading zero off a phone that was pasted as a number, so
+ * "03001234567" can come back as 3001234567. The sample formats that column
+ * as text, which prevents it when the number is typed; this is the safety net.
+ */
+function fixPhone(v: string): string {
+  const t = v.trim();
+  return /^3\d{9}$/.test(t) ? "0" + t : t;
+}
+
+function toObjects(grid: string[][]): Row[] {
   if (grid.length < 2) return [];
   const headers = grid[0].map((h) => h.trim().toLowerCase());
   return grid.slice(1).map((cols) => {
     const o: Row = {};
     headers.forEach((h, i) => (o[h] = (cols[i] ?? "").trim()));
+    if (o.phone) o.phone = fixPhone(o.phone);
     return o;
   });
 }
@@ -82,41 +92,68 @@ export function ImportUsers({
     return parts.map((x) => x.trim()).filter((x) => x.length > 0);
   }
 
+  /**
+   * The sample goes out as a real .xlsx so the zone column can carry a
+   * dropdown — a CSV has nowhere to store one. The zone list lives on a
+   * hidden sheet, which also gets round Excel's 255-character limit on an
+   * inline list. The validation covers 500 rows, so each new row has it too.
+   */
   function downloadSample() {
     if (type === "survey") {
-      downloadCsv("survey_persons_sample.csv", [
+      downloadXlsx(
+        "survey_persons_sample.xlsx",
         ["full_name", "email", "password", "cnic", "phone", "zone"],
-        ["New Surveyor", "surveyor@example.pk", "Password123", "3520255555551", "03005555555",
-         zoneNames.slice(0, 2).join(" | ") || exampleZone],
-      ]);
+        [["New Surveyor", "surveyor@example.pk", "Password123", "3520255555551", "03005555555",
+          zoneNames.slice(0, 2).join(" | ") || exampleZone]],
+        // No dropdown here: a survey person may cover several zones in one
+        // cell, which a list validation would reject.
+        { textCols: [3, 4], sheetName: "Survey Persons" }
+      );
       return;
     }
     if (type === "flour_mill") {
-      downloadCsv("flour_mills_sample.csv", [
+      downloadXlsx(
+        "flour_mills_sample.xlsx",
         ["full_name", "email", "password", "cnic", "phone"],
-        ["New Flour Mill", "newmill@example.pk", "Password123", "3520298765431", "03009876543"],
-      ]);
+        [["New Flour Mill", "newmill@example.pk", "Password123", "3520298765431", "03009876543"]],
+        { textCols: [3, 4], sheetName: "Flour Mills" }
+      );
     } else {
-      downloadCsv("shopkeepers_sample.csv", [
+      downloadXlsx(
+        "shopkeepers_sample.xlsx",
         ["full_name", "licence_number", "phone", "shop_name", "address", "zone", "latitude", "longitude"],
-        ["Ali Traders", "LIC-4471-A", "03001234567", "Ali Kiryana Store", "Shop 12, Main Boulevard", exampleZone, "31.5204", "74.3587"],
-      ]);
+        [["Ali Traders", "LIC-4471-A", "03001234567", "Ali Kiryana Store", "Shop 12, Main Boulevard",
+          exampleZone, 31.5204, 74.3587]],
+        {
+          dropdown: { col: 5, values: zoneNames, rows: 500 },
+          textCols: [1, 2],
+          sheetName: "Shopkeepers",
+        }
+      );
     }
   }
 
-  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     setErr(null);
     setResults(null);
     if (!f) return;
     setFileName(f.name);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const parsed = toObjects(String(reader.result ?? ""));
-      if (parsed.length === 0) { setErr("No rows found. Use the sample as a starting point."); setRows([]); return; }
+    try {
+      const grid = /\.xlsx$/i.test(f.name)
+        ? await readXlsx(f)
+        : parseCsv(await f.text());
+      const parsed = toObjects(grid);
+      if (parsed.length === 0) {
+        setErr("No rows found. Use the sample as a starting point.");
+        setRows([]);
+        return;
+      }
       setRows(parsed);
-    };
-    reader.readAsText(f);
+    } catch (ex) {
+      setErr(ex instanceof Error ? ex.message : "That file could not be read.");
+      setRows([]);
+    }
   }
 
   async function runImport() {
@@ -161,7 +198,7 @@ export function ImportUsers({
   const failed = results?.filter((r) => !r.ok).length ?? 0;
 
   return (
-    <Modal open onClose={onClose} size="lg" title="Import from CSV">
+    <Modal open onClose={onClose} size="lg" title="Import users from a file">
       <div className="space-y-4">
         {/* type toggle */}
         <div className="flex rounded-lg border border-gray-300 p-0.5">
@@ -182,27 +219,33 @@ export function ImportUsers({
         <div className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">
           <div className="mb-2 font-medium text-gray-800">How it works</div>
           <ol className="list-inside list-decimal space-y-1">
-            <li>Download the sample CSV and fill one row per {type === "shopkeeper" ? "shopkeeper" : type === "flour_mill" ? "flour mill" : "survey person"}.</li>
+            <li>Download the sample and fill one row per {type === "shopkeeper" ? "shopkeeper" : type === "flour_mill" ? "flour mill" : "survey person"}.</li>
             <li>Every user is created in your district, <strong>{districtLocked}</strong>.</li>
-            {(type === "shopkeeper" || type === "survey") && (
+            {type === "shopkeeper" && (
+              <li>
+                Pick the <code>zone</code> from the <strong>dropdown</strong> in that column —
+                every row has one, listing only the live zones in your district.
+              </li>
+            )}
+            {type === "survey" && (
               <li>The <code>zone</code> must be one of: {zoneNames.length ? zoneNames.join(", ") : "(no zones yet — ask the Super Admin)"}.</li>
             )}
             {type === "survey" && <li>Survey persons sign in, so each needs an <code>email</code> and <code>password</code> (8+ chars, letter + number).</li>}
             {type === "survey" && <li>To give one person several zones, separate them with <code>|</code> — e.g. <code>Zone A | Zone B</code>.</li>}
             {type === "shopkeeper" && <li>Shopkeepers don&apos;t sign in, so no email or password is needed.</li>}
-            <li>Upload the file below and press Import.</li>
+            <li>Save it and upload it below, then press Import. Excel (.xlsx) or .csv both work.</li>
           </ol>
           <div className="mt-3">
-            <Button variant="secondary" size="sm" onClick={downloadSample}>⬇ Download sample CSV</Button>
+            <Button variant="secondary" size="sm" onClick={downloadSample}>⬇ Download sample Excel file</Button>
           </div>
         </div>
 
         <div>
           <label className="block">
-            <span className="mb-1 block text-sm font-medium text-gray-700">CSV file</span>
+            <span className="mb-1 block text-sm font-medium text-gray-700">Filled-in file</span>
             <input
               type="file"
-              accept=".csv,text/csv"
+              accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={onFile}
               className="block w-full text-sm text-gray-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-emerald-700"
             />

@@ -102,7 +102,7 @@ export default function ManageUsersPage() {
     <div>
       <PageHeader title="Manage Users" subtitle={`Flour mills, shopkeepers and survey persons in ${myDistrict || "your district"}.`}>
         <Button variant="secondary" onClick={exportUsers}>⬇ Export CSV</Button>
-        <Button variant="secondary" onClick={() => setImportOpen(true)}>⬆ Import CSV</Button>
+        <Button variant="secondary" onClick={() => setImportOpen(true)}>⬆ Import Users</Button>
         <Button onClick={() => { setEditing(null); setFormOpen(true); }}>+ Register New User</Button>
       </PageHeader>
 
