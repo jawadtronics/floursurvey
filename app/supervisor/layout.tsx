@@ -1,5 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { Nav, Shell } from "@/components/Nav";
+import { PermissionGate, PermissionProvider } from "@/components/Permissions";
+import { NAV_LINKS, can } from "@/lib/permissions";
 
 export default async function SupervisorLayout({
   children,
@@ -7,18 +9,16 @@ export default async function SupervisorLayout({
   children: React.ReactNode;
 }) {
   const profile = await requireRole(["supervisor"]);
+  const links = NAV_LINKS.supervisor
+    .filter((l) => !l.perm || can(profile, l.perm))
+    .map(({ href, label }) => ({ href, label }));
+
   return (
-    <>
-      <Nav
-        profile={profile}
-        links={[
-          { href: "/supervisor", label: "Overview" },
-          { href: "/supervisor/quotas", label: "Mill Quotas" },
-          { href: "/supervisor/advances", label: "Expected Advances" },
-          { href: "/supervisor/users", label: "Users" },
-        ]}
-      />
-      <Shell>{children}</Shell>
-    </>
+    <PermissionProvider role={profile.role} permissions={profile.permissions ?? null}>
+      <Nav profile={profile} links={links} />
+      <Shell>
+        <PermissionGate>{children}</PermissionGate>
+      </Shell>
+    </PermissionProvider>
   );
 }

@@ -7,6 +7,120 @@ import { Modal } from "@/components/Modal";
 import { MapPicker } from "@/components/MapPicker";
 import { fmtDateTime } from "@/lib/format";
 import { ROLE_LABEL, zoneList, type Profile, type ProfileNote, type Role } from "@/lib/types";
+import { allPermissions, groupsFor, type PermRole } from "@/lib/permissions";
+
+/**
+ * The permission board a Super Admin ticks for a DFC or Supervisor.
+ *
+ * Every box starts ticked on a new account, and an existing account whose
+ * list has never been set (NULL in the database) also shows everything —
+ * which is exactly the access it already has.
+ */
+function PermissionBoard({
+  role,
+  value,
+  onChange,
+}: {
+  role: PermRole;
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const groups = groupsFor(role);
+  const all = allPermissions(role);
+  const on = new Set(value);
+
+  const toggle = (key: string, checked: boolean) =>
+    onChange(checked ? [...value, key] : value.filter((k) => k !== key));
+
+  const setGroup = (keys: string[], checked: boolean) =>
+    onChange(checked ? [...new Set([...value, ...keys])] : value.filter((k) => !keys.includes(k)));
+
+  return (
+    <div className="rounded-lg border border-gray-200 bg-gray-50 p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <span className="block text-sm font-medium text-gray-800">
+            Powers &amp; dashboards
+          </span>
+          <span className="text-xs text-gray-500">
+            {on.size} of {all.length} enabled for this {ROLE_LABEL[role as Role]}
+          </span>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => onChange(all)}
+            className="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Tick all
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Untick all
+          </button>
+        </div>
+      </div>
+
+      <div className="space-y-4">
+        {groups.map((g) => {
+          const keys = g.items.map((i) => i.key);
+          const allOn = keys.every((k) => on.has(k));
+          return (
+            <div key={g.title} className="rounded-lg border border-gray-200 bg-white p-3">
+              <div className="mb-2 flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-sm font-semibold text-gray-800">{g.title}</div>
+                  {g.note && <div className="text-xs text-gray-500">{g.note}</div>}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGroup(keys, !allOn)}
+                  className="shrink-0 text-xs font-medium text-emerald-700 hover:underline"
+                >
+                  {allOn ? "none" : "all"}
+                </button>
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {g.items.map((i) => (
+                  <label
+                    key={i.key}
+                    className={
+                      "flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-sm " +
+                      (on.has(i.key)
+                        ? "border-emerald-300 bg-emerald-50/70 text-emerald-900"
+                        : "border-gray-200 bg-white text-gray-600")
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300"
+                      checked={on.has(i.key)}
+                      onChange={(e) => toggle(i.key, e.target.checked)}
+                    />
+                    <span>
+                      {i.label}
+                      {i.hint && (
+                        <span className="block text-[11px] font-normal text-gray-400">{i.hint}</span>
+                      )}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-3 text-xs text-gray-500">
+        Unticked items disappear from their menu, dashboard and pages. Their home screen
+        always stays reachable, so they are never locked out.
+      </p>
+    </div>
+  );
+}
 
 /** Zone / district transfer history for a survey person. */
 function TransferNotes({ profileId }: { profileId: string }) {
@@ -101,6 +215,13 @@ export function UserForm({
   const [canReactivate, setCanReactivate] = useState<boolean>(editing?.can_reactivate ?? false);
   const [supDistricts, setSupDistricts] = useState<string[]>(editing?.supervision_districts ?? []);
   const [visitorAnyDate, setVisitorAnyDate] = useState<boolean>(editing?.visitor_any_date ?? false);
+  // A null list in the database means "everything", so that is what the board
+  // shows for any account created before the board existed.
+  const [perms, setPerms] = useState<string[]>(() => {
+    const r = (editing?.role ?? allowedRoles[0]) as Role;
+    if (r !== "dfc" && r !== "supervisor") return [];
+    return editing?.permissions ?? allPermissions(r);
+  });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -115,6 +236,11 @@ export function UserForm({
   const needsDistrict = isField || role === "dfc";
   // A DFC-created visitor is locked to the DFC's district; a super-admin visitor picks many.
   const visitorDistricts = isVisitor ? (lockedDistrict ? [lockedDistrict] : supDistricts) : [];
+  // Only a Super Admin's form offers these roles, and only a Super Admin may
+  // set a permission list — the database enforces the same thing.
+  const canSetPerms =
+    (role === "dfc" || role === "supervisor") &&
+    (allowedRoles.includes("dfc") || allowedRoles.includes("supervisor"));
 
   const effDistrict = lockedDistrict ?? district;
   // Zones this person already holds stay listed even once deprecated, so an
@@ -181,7 +307,11 @@ export function UserForm({
       p_latitude: isShop ? lat : null,
       p_longitude: isShop ? lng : null,
       p_address: isShop ? (address.trim() || null) : null,
-      p_can_reactivate: isSupervisor ? canReactivate : false,
+      p_can_reactivate: isSupervisor
+        // Kept in step with the board's own tickbox, since re-activation is
+        // the one permission the database checks for itself.
+        ? (canSetPerms ? perms.includes("users.reactivate") : canReactivate)
+        : false,
       p_supervision_districts: isSupervisor ? supDistricts : isVisitor ? visitorDistricts : null,
     };
     // Only visitors carry this newer param, so create/edit of every other role
@@ -189,6 +319,8 @@ export function UserForm({
     const visitorExtra = isVisitor ? { p_visitor_any_date: visitorAnyDate } : {};
     // Likewise, only survey persons send the newer zone-list param.
     const surveyExtra = isSurvey ? { p_zones: zonesSel } : {};
+    // Only DFCs and Supervisors carry a permission list.
+    const permExtra = canSetPerms ? { p_permissions: perms } : {};
     if (isEdit) {
       const { error } = await supabase.rpc("admin_update_user", {
         p_id: editing!.id,
@@ -196,6 +328,7 @@ export function UserForm({
         ...common,
         ...visitorExtra,
         ...surveyExtra,
+        ...permExtra,
       });
       setSaving(false);
       if (error) { setErr(error.message); return; }
@@ -208,6 +341,7 @@ export function UserForm({
         ...common,
         ...visitorExtra,
         ...surveyExtra,
+        ...permExtra,
       });
       setSaving(false);
       if (error) { setErr(error.message); return; }
@@ -220,7 +354,16 @@ export function UserForm({
       <div className="space-y-4">
         {!isEdit && (
           <Field label="Role" required>
-            <Select value={role} onChange={(e) => { setRole(e.target.value as Role); setZone(""); setZonesSel([]); }}>
+            <Select
+              value={role}
+              onChange={(e) => {
+                const r = e.target.value as Role;
+                setRole(r);
+                setZone("");
+                setZonesSel([]);
+                setPerms(r === "dfc" || r === "supervisor" ? allPermissions(r) : []);
+              }}
+            >
               {allowedRoles.map((r) => (
                 <option key={r} value={r}>{ROLE_LABEL[r]}</option>
               ))}
@@ -360,18 +503,22 @@ export function UserForm({
 
         {isSupervisor && (
           <div className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4">
-            <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-gray-300"
-                checked={canReactivate}
-                onChange={(e) => setCanReactivate(e.target.checked)}
-              />
-              Allow Re-Activation
-            </label>
-            <p className="-mt-1 pl-6 text-xs text-gray-500">
-              Lets this supervisor re-activate users a DFC has deactivated (within their districts).
-            </p>
+            {!canSetPerms && (
+              <>
+                <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-gray-300"
+                    checked={canReactivate}
+                    onChange={(e) => setCanReactivate(e.target.checked)}
+                  />
+                  Allow Re-Activation
+                </label>
+                <p className="-mt-1 pl-6 text-xs text-gray-500">
+                  Lets this supervisor re-activate users a DFC has deactivated (within their districts).
+                </p>
+              </>
+            )}
             <div>
               <span className="mb-1 block text-sm font-medium text-gray-700">
                 Supervision Districts <span className="text-red-500">*</span>
@@ -484,6 +631,10 @@ export function UserForm({
               </Field>
             </div>
           </div>
+        )}
+
+        {canSetPerms && (
+          <PermissionBoard role={role as PermRole} value={perms} onChange={setPerms} />
         )}
 
         {isEdit && editing?.role === "survey" && <TransferNotes profileId={editing.id} />}

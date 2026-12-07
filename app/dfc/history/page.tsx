@@ -3,8 +3,10 @@
 import { PageHeader } from "@/components/ui";
 import { Tabs } from "@/components/Tabs";
 import { LedgerReport, MissedSurveysReport } from "@/components/reports";
+import { useCan } from "@/components/Permissions";
 
 export default function DfcHistory() {
+  const allowed = useCan();
   return (
     <div>
       <PageHeader
@@ -13,8 +15,16 @@ export default function DfcHistory() {
       />
       <Tabs
         tabs={[
-          { id: "ledger", label: "All Deliveries", content: <LedgerReport canDispute /> },
-          { id: "missed", label: "Missed Surveys", content: <MissedSurveysReport canFill /> },
+          {
+            id: "ledger",
+            label: "All Deliveries",
+            content: <LedgerReport canDispute={allowed("disputes.manage")} />,
+          },
+          {
+            id: "missed",
+            label: "Missed Surveys",
+            content: <MissedSurveysReport canFill={allowed("surveys.fill")} />,
+          },
         ]}
       />
     </div>

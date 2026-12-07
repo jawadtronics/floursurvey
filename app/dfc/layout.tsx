@@ -1,5 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { Nav, Shell } from "@/components/Nav";
+import { PermissionGate, PermissionProvider } from "@/components/Permissions";
+import { NAV_LINKS, can } from "@/lib/permissions";
 
 export default async function DfcLayout({
   children,
@@ -7,19 +9,18 @@ export default async function DfcLayout({
   children: React.ReactNode;
 }) {
   const profile = await requireRole(["dfc"]);
+  // A Super Admin can switch pages off per DFC; a null list means everything,
+  // which is what every account created before that feature carries.
+  const links = NAV_LINKS.dfc
+    .filter((l) => !l.perm || can(profile, l.perm))
+    .map(({ href, label }) => ({ href, label }));
+
   return (
-    <>
-      <Nav
-        profile={profile}
-        links={[
-          { href: "/dfc", label: "Home" },
-          { href: "/dfc/users", label: "Manage Users" },
-          { href: "/dfc/quotas", label: "Mill Quotas" },
-          { href: "/dfc/advances", label: "Expected Advances" },
-          { href: "/dfc/history", label: "View History" },
-        ]}
-      />
-      <Shell>{children}</Shell>
-    </>
+    <PermissionProvider role={profile.role} permissions={profile.permissions ?? null}>
+      <Nav profile={profile} links={links} />
+      <Shell>
+        <PermissionGate>{children}</PermissionGate>
+      </Shell>
+    </PermissionProvider>
   );
 }

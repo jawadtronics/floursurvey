@@ -68,6 +68,11 @@ export interface Profile {
   visitor_any_date?: boolean;
   /** Shop created from an advance upload: still missing zone / licence / pin. */
   needs_details?: boolean;
+  /**
+   * Granted permission keys for a DFC / Supervisor. `null` means every
+   * permission, which is what accounts created before the board carry.
+   */
+  permissions?: string[] | null;
 }
 
 export interface EffectiveLine {

@@ -18,6 +18,7 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
+import { useCan } from "@/components/Permissions";
 import { downloadCsv, fmtDate } from "@/lib/format";
 import { ROLE_LABEL, zoneLabel, zoneList, type Profile } from "@/lib/types";
 
@@ -32,6 +33,7 @@ export default function SupervisorUsers() {
   const [banner, setBanner] = useState<string | null>(null);
   const [districts, setDistricts] = useState<District[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
+  const allowed = useCan();
   const [editing, setEditing] = useState<Profile | null>(null);
 
   const load = useCallback(async () => {
@@ -49,7 +51,11 @@ export default function SupervisorUsers() {
   useEffect(() => { load(); }, [load]);
 
   // The supervisor's own row is the only supervisor visible to them.
-  const canReactivate = users.find((u) => u.role === "supervisor")?.can_reactivate ?? false;
+  // Re-activation needs both the permission tick and the database column the
+  // RPC itself checks; they are written together, so either one answers.
+  const canReactivate =
+    (users.find((u) => u.role === "supervisor")?.can_reactivate ?? false) &&
+    allowed("users.reactivate");
   const myScope = users.find((u) => u.role === "supervisor")?.supervision_districts ?? [];
 
   async function reactivate(u: Profile) {
@@ -98,7 +104,9 @@ export default function SupervisorUsers() {
             : "Read-only directory of users in your districts."
         }
       >
-        <Button variant="secondary" onClick={exportUsers}>⬇ Export CSV</Button>
+        {allowed("users.export") && (
+          <Button variant="secondary" onClick={exportUsers}>⬇ Export CSV</Button>
+        )}
       </PageHeader>
       {banner && <div className="mb-4"><Alert tone="error">{banner}</Alert></div>}
       <Card className="mb-4 p-4">
@@ -147,7 +155,7 @@ export default function SupervisorUsers() {
                   <Td className="text-gray-500">{fmtDate(u.created_at)}</Td>
                   <Td>
                     <div className="flex gap-2">
-                      {["flour_mill", "shopkeeper", "survey"].includes(u.role) && (
+                      {allowed("users.edit") && ["flour_mill", "shopkeeper", "survey"].includes(u.role) && (
                         <button
                           onClick={() => setEditing(u)}
                           className="text-xs font-medium text-emerald-700 hover:underline"

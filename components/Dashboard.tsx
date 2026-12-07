@@ -30,7 +30,18 @@ import type { AdvanceRow, EffectiveLine, SurveyRow } from "@/lib/types";
  * filter anything themselves, the zone chart and the bag breakdown are
  * mathematically guaranteed to agree.
  */
-export function Dashboard({ show }: { show: AnalyticsKind[] }) {
+export function Dashboard({
+  show,
+  // Renamed away from `bags`/`mills` because this component already has local
+  // variables by those names for the filter dropdowns.
+  showBags = true,
+  showMills = true,
+}: {
+  show: AnalyticsKind[];
+  /** Per-user permissions can switch either lower panel off. */
+  showBags?: boolean;
+  showMills?: boolean;
+}) {
   const supabase = useMemo(() => createClient(), []);
   const [lines, setLines] = useState<EffectiveLine[] | null>(null);
   const [surveys, setSurveys] = useState<SurveyRow[]>([]);
@@ -68,6 +79,14 @@ export function Dashboard({ show }: { show: AnalyticsKind[] }) {
   }, [supabase]);
 
   if (!lines) return <Spinner label="Building analytics…" />;
+
+  if (show.length === 0 && !showBags && !showMills) {
+    return (
+      <Card className="p-6 text-sm text-gray-500">
+        No dashboard panels are enabled for your account. Ask a Super Admin to turn some on.
+      </Card>
+    );
+  }
 
   const zoneDistrict = zoneDistrictMap(lines);
 
@@ -171,17 +190,23 @@ export function Dashboard({ show }: { show: AnalyticsKind[] }) {
         </div>
       </Card>
 
-      <div className="mb-6">
-        <Analytics show={show} lines={fLines} from={f.from} to={f.to} zoneSub={zoneSub} />
-      </div>
+      {show.length > 0 && (
+        <div className="mb-6">
+          <Analytics show={show} lines={fLines} from={f.from} to={f.to} zoneSub={zoneSub} />
+        </div>
+      )}
 
-      <div className="mb-6">
-        <BagBreakdown lines={fLines} surveys={fSurveys} advances={fAdvances} />
-      </div>
+      {showBags && (
+        <div className="mb-6">
+          <BagBreakdown lines={fLines} surveys={fSurveys} advances={fAdvances} />
+        </div>
+      )}
 
-      <div className="mb-6">
-        <MillFlourChart filters={f} />
-      </div>
+      {showMills && (
+        <div className="mb-6">
+          <MillFlourChart filters={f} />
+        </div>
+      )}
 
       {mapZone && (
         <ZoneShopMap

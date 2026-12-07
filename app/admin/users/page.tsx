@@ -18,6 +18,7 @@ import {
 } from "@/components/ui";
 import { ConfirmDialog } from "@/components/Modal";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
+import { allPermissions } from "@/lib/permissions";
 import { fmtDate } from "@/lib/format";
 import { ROLE_LABEL, zoneLabel, type Profile, type Role } from "@/lib/types";
 
@@ -102,7 +103,17 @@ export default function AdminUsersPage() {
                     {u.full_name}
                     {u.shop_name && <span className="block text-xs text-gray-400">{u.shop_name}</span>}
                   </Td>
-                  <Td><Badge color={u.role === "super_admin" ? "blue" : u.role === "supervisor" ? "amber" : "gray"}>{ROLE_LABEL[u.role]}</Badge></Td>
+                  <Td>
+                    <Badge color={u.role === "super_admin" ? "blue" : u.role === "supervisor" ? "amber" : "gray"}>{ROLE_LABEL[u.role]}</Badge>
+                    {(u.role === "dfc" || u.role === "supervisor") && u.permissions != null && (
+                      <span
+                        className="mt-1 block text-[11px] font-medium text-amber-700"
+                        title={`${u.permissions.length} of ${allPermissions(u.role).length} powers enabled`}
+                      >
+                        {u.permissions.length} / {allPermissions(u.role).length} powers
+                      </span>
+                    )}
+                  </Td>
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
                   <Td>{u.phone ?? "—"}</Td>

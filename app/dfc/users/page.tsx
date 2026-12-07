@@ -19,6 +19,7 @@ import {
 import { ConfirmDialog } from "@/components/Modal";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
 import { ImportUsers } from "@/components/ImportUsers";
+import { useCan } from "@/components/Permissions";
 import { downloadCsv, fmtDate } from "@/lib/format";
 import { ROLE_LABEL, zoneLabel, zoneList, type Profile } from "@/lib/types";
 
@@ -38,6 +39,7 @@ export default function ManageUsersPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const allowed = useCan();
   const [editing, setEditing] = useState<Profile | null>(null);
   const [toToggle, setToToggle] = useState<Profile | null>(null);
   const [toggling, setToggling] = useState(false);
@@ -101,9 +103,15 @@ export default function ManageUsersPage() {
   return (
     <div>
       <PageHeader title="Manage Users" subtitle={`Flour mills, shopkeepers and survey persons in ${myDistrict || "your district"}.`}>
-        <Button variant="secondary" onClick={exportUsers}>⬇ Export CSV</Button>
-        <Button variant="secondary" onClick={() => setImportOpen(true)}>⬆ Import Users</Button>
-        <Button onClick={() => { setEditing(null); setFormOpen(true); }}>+ Register New User</Button>
+        {allowed("users.export") && (
+          <Button variant="secondary" onClick={exportUsers}>⬇ Export CSV</Button>
+        )}
+        {allowed("users.import") && (
+          <Button variant="secondary" onClick={() => setImportOpen(true)}>⬆ Import Users</Button>
+        )}
+        {allowed("users.create") && (
+          <Button onClick={() => { setEditing(null); setFormOpen(true); }}>+ Register New User</Button>
+        )}
       </PageHeader>
 
       {incomplete.length > 0 && (
@@ -193,11 +201,15 @@ export default function ManageUsersPage() {
                   <Td className="text-gray-500">{fmtDate(u.created_at)}</Td>
                   <Td>
                     <div className="flex gap-2">
-                      <button onClick={() => { setEditing(u); setFormOpen(true); }}
-                        className="text-xs font-medium text-emerald-700 hover:underline">Edit</button>
+                      {allowed("users.edit") && (
+                        <button onClick={() => { setEditing(u); setFormOpen(true); }}
+                          className="text-xs font-medium text-emerald-700 hover:underline">Edit</button>
+                      )}
                       {u.is_active ? (
-                        <button onClick={() => setToToggle(u)}
-                          className="text-xs font-medium text-gray-500 hover:underline">Deactivate</button>
+                        allowed("users.deactivate") && (
+                          <button onClick={() => setToToggle(u)}
+                            className="text-xs font-medium text-gray-500 hover:underline">Deactivate</button>
+                        )
                       ) : (
                         <span className="text-xs text-gray-400">Deactivated</span>
                       )}
