@@ -302,3 +302,53 @@ export function zoneLabel(p: { zone: string | null; zones?: string[] | null }): 
   const l = zoneList(p);
   return l.length > 0 ? l.join(", ") : "—";
 }
+
+/** A no-sign-in share link to the zone-wise expected-advance page. */
+export interface PublicLink {
+  id: string;
+  token: string;
+  label: string;
+  /** Empty array means every district / every zone. */
+  districts: string[];
+  zones: string[];
+  pin: string;
+  /** null = never expires. */
+  expires_on: string | null;
+  is_active: boolean;
+  is_expired: boolean;
+  created_at: string;
+  created_by_name?: string | null;
+}
+
+/** One shop-day as served to a public page. */
+export interface PublicRow {
+  shopkeeper_id: string;
+  zone: string | null;
+  district: string | null;
+  mill_name: string;
+  shopkeeper_name: string;
+  shop_name: string | null;
+  shop_address: string | null;
+  phone: string | null;
+  shop_latitude: number | null;
+  shop_longitude: number | null;
+  bags_10: number;
+  bags_15: number;
+  bags_20: number;
+  total_bags: number;
+  issued_10: number;
+  issued_15: number;
+  issued_20: number;
+  issued_bags: number;
+  survey_photo: string | null;
+  survey_lat: number | null;
+  survey_lng: number | null;
+  surveyed_at: string | null;
+}
+
+/** A survey officer covering a zone, shown on the public page's zone header. */
+export interface ZoneSurveyor {
+  zone: string;
+  full_name: string;
+  phone: string | null;
+}

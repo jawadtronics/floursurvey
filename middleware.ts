@@ -2,7 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/config";
 
-const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password"];
+// "/p" serves the Super Admin's share links, which carry their own token and
+// deliberately need no sign-in.
+const PUBLIC_PATHS = ["/login", "/auth", "/forgot-password", "/p/"];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
