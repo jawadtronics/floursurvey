@@ -4,14 +4,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   Alert,
-  Badge,
   Button,
   Card,
-  CardHeader,
   EmptyState,
   Field,
   Input,
-  Select,
   Spinner,
   Td,
   Th,
@@ -38,6 +35,11 @@ const REASON: Record<string, string> = {
   expired: "This link has expired.",
   unavailable: "This link is no longer available.",
 };
+
+/** The shop's own name, falling back to the shopkeeper's when it has none. */
+function shopLabel(r: PublicRow): string {
+  return (r.shop_name ?? "").trim() || r.shopkeeper_name;
+}
 
 function ShopLink({ name, lat, lng }: { name: string; lat: number | null; lng: number | null }) {
   if (lat == null || lng == null) return <span className="text-gray-500">{name}</span>;
@@ -247,19 +249,18 @@ export function PublicAdvances({ token }: { token: string }) {
     officersByZone.set(s.zone, list);
   }
 
-  const totalExpected = filtered.reduce((a, r) => a + r.total_bags, 0);
-  const totalIssued = filtered.reduce((a, r) => a + r.issued_bags, 0);
-  const fulfilled = filtered.filter((r) => r.total_bags > 0 && r.issued_bags >= r.total_bags).length;
+  // The headline bag count is 10 kg bags only, so the strip at the top and
+  // every zone header are counting the same thing.
+  const totalExpected = filtered.reduce((a, r) => a + r.bags_10, 0);
 
   function exportCsv() {
     downloadCsv(`expected_advances_${date}.csv`, [
-      ["Supply date", "Zone", "District", "Shopkeeper", "Cell number", "Shop", "Address", "Flour mill",
-       "Expected 10", "Expected 15", "Expected 20", "Issued bags", "Progress", "Survey photo"],
+      ["Supply date", "Zone", "District", "Shop", "Cell number", "Address", "Flour mill",
+       "Expected 10", "Expected 15", "Expected 20", "Survey photo"],
       ...filtered.map((r) => [
-        date, r.zone ?? "", r.district ?? "", r.shopkeeper_name, r.phone ?? "", r.shop_name ?? "",
+        date, r.zone ?? "", r.district ?? "", shopLabel(r), r.phone ?? "",
         r.shop_address ?? "", r.mill_name,
-        r.bags_10, r.bags_15, r.bags_20, r.issued_bags,
-        r.total_bags > 0 && r.issued_bags >= r.total_bags ? "Fulfilled" : r.issued_bags > 0 ? "Partial" : "Not issued",
+        r.bags_10, r.bags_15, r.bags_20,
         r.survey_photo ?? "",
       ]),
     ]);
@@ -271,9 +272,9 @@ export function PublicAdvances({ token }: { token: string }) {
   ].filter(Boolean).join(" · ");
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
+    <div className="relative mx-auto max-w-7xl px-4 py-6">
       {/* masthead */}
-      <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-gray-200 pb-4">
+      <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-emerald-200/60 pb-4">
         <Emblem size={44} />
         <div>
           <div className="text-base font-semibold text-gray-900">Government of the Punjab</div>
@@ -299,41 +300,84 @@ export function PublicAdvances({ token }: { token: string }) {
         </p>
       </div>
 
-      <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-4">
-          <Field
-            label="Supply date"
-            hint={date === meta.today ? "Today — open to everyone" : pin ? "Unlocked" : undefined}
-          >
-            <Input type="date" value={date} onChange={(e) => tryDate(e.target.value)} />
-          </Field>
-          <Field label="Zone">
-            <Select value={zone} onChange={(e) => setZone(e.target.value)}>
-              <option value="all">All zones</option>
-              {zones.map((z) => <option key={z}>{z}</option>)}
-            </Select>
-          </Field>
-          <Field label="Search">
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="shop / name / cell" />
-          </Field>
-          <div className="flex items-end gap-2">
-            <Button variant="secondary" size="sm" onClick={exportCsv}>⬇ Export CSV</Button>
-            {date !== meta.today && (
-              <Button variant="secondary" size="sm" onClick={() => tryDate(meta.today!)}>Today</Button>
-            )}
+      <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-200/70 bg-white/85 shadow-[0_10px_30px_-12px_rgba(6,46,32,0.22)] ring-1 ring-black/5 backdrop-blur-sm">
+        <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 px-5 py-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
+                Supply date
+              </span>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => tryDate(e.target.value)}
+                className="w-full rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm font-medium text-gray-900 shadow-sm outline-none focus:border-white focus:ring-2 focus:ring-white/60"
+              />
+              <span className="mt-1 block text-[11px] text-emerald-50/80">
+                {date === meta.today ? "Today — open to everyone" : pin ? "Unlocked with the PIN" : "PIN needed"}
+              </span>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
+                Zone
+              </span>
+              <select
+                value={zone}
+                onChange={(e) => setZone(e.target.value)}
+                className="w-full rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm font-medium text-gray-900 shadow-sm outline-none focus:border-white focus:ring-2 focus:ring-white/60"
+              >
+                <option value="all">All zones</option>
+                {zones.map((z) => <option key={z}>{z}</option>)}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
+                Search
+              </span>
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="shop / cell / mill"
+                className="w-full rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm text-gray-900 shadow-sm outline-none placeholder:text-gray-400 focus:border-white focus:ring-2 focus:ring-white/60"
+              />
+            </label>
+
+            <div className="flex items-end gap-2">
+              <button
+                onClick={exportCsv}
+                className="rounded-lg bg-white/15 px-3.5 py-2 text-sm font-semibold text-white ring-1 ring-white/35 transition hover:bg-white/25"
+              >
+                ⬇ Export CSV
+              </button>
+              {date !== meta.today && (
+                <button
+                  onClick={() => tryDate(meta.today!)}
+                  className="rounded-lg bg-white px-3.5 py-2 text-sm font-semibold text-emerald-700 shadow-sm transition hover:bg-emerald-50"
+                >
+                  Today
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
         {rows && rows.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 border-t border-gray-100 pt-3 text-sm">
-            <span className="text-gray-500">Shops <strong className="text-gray-900">{filtered.length}</strong></span>
-            <span className="text-gray-500">Zones <strong className="text-gray-900">{groups.length}</strong></span>
-            <span className="text-gray-500">Expected <strong className="text-gray-900">{totalExpected}</strong> bags</span>
-            <span className="text-gray-500">Issued <strong className="text-emerald-700">{totalIssued}</strong> bags</span>
-            <span className="text-gray-500">Fulfilled <strong className="text-gray-900">{fulfilled}</strong></span>
+          <div className="flex flex-wrap divide-x divide-emerald-100 px-5 py-3">
+            {[
+              { k: "Shops", v: filtered.length },
+              { k: "Zones", v: groups.length },
+              { k: "10 kg bags expected", v: totalExpected },
+            ].map((t, i) => (
+              <div key={t.k} className={i === 0 ? "pr-5" : "px-5"}>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700/70">{t.k}</div>
+                <div className="text-lg font-bold text-gray-900">{t.v.toLocaleString()}</div>
+              </div>
+            ))}
           </div>
         )}
-      </Card>
+      </div>
 
       {err && <div className="mb-4"><Alert tone="error">{err}</Alert></div>}
 
@@ -344,45 +388,52 @@ export function PublicAdvances({ token }: { token: string }) {
       ) : (
         <div className="space-y-4">
           {groups.map(([z, list]) => {
-            const exp = list.reduce((a, r) => a + r.total_bags, 0);
-            const iss = list.reduce((a, r) => a + r.issued_bags, 0);
+            const exp = list.reduce((a, r) => a + r.bags_10, 0);
             return (
-              <Card key={z}>
-                <CardHeader
-                  title={z}
-                  subtitle={`${list.length} shop${list.length === 1 ? "" : "s"} · ${exp} bags expected · ${iss} issued`}
-                  action={<ZoneSurveyors people={officersByZone.get(z) ?? []} />}
-                />
+              <Card key={z} className="overflow-hidden border-emerald-100 bg-white/90 backdrop-blur-sm">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-emerald-50/70 to-white px-5 py-4">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-lg font-bold text-white shadow-sm"
+                    >
+                      {z.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div>
+                      <h2 className="text-xl font-bold tracking-tight text-emerald-900">{z}</h2>
+                      <p className="mt-0.5 text-sm text-emerald-800/70">
+                        <strong className="font-semibold text-emerald-900">{list.length}</strong>{" "}
+                        shop{list.length === 1 ? "" : "s"}
+                        <span className="px-1.5 text-emerald-300">·</span>
+                        <strong className="font-semibold text-emerald-900">{exp.toLocaleString()}</strong>{" "}
+                        10 kg bags expected
+                      </p>
+                    </div>
+                  </div>
+                  <ZoneSurveyors people={officersByZone.get(z) ?? []} />
+                </div>
                 <TableWrap>
                   <thead><tr>
-                    <Th>Shopkeeper</Th><Th>Cell number</Th><Th>Shop</Th><Th>Address</Th><Th>Flour mill</Th>
+                    <Th>Shop</Th><Th>Cell number</Th><Th>Address</Th><Th>Flour mill</Th>
                     <Th className="text-center">Expected (10/15/20)</Th>
-                    <Th>Progress</Th>
-                    <Th>Survey photo</Th>
+                    <Th>Survey</Th>
                   </tr></thead>
                   <tbody>
                     {list.map((r) => {
-                      const done = r.total_bags > 0 && r.issued_bags >= r.total_bags;
                       return (
                         <tr key={r.shopkeeper_id + r.mill_name}>
-                          <Td className="font-medium">{r.shopkeeper_name}</Td>
+                          <Td className="font-medium">
+                            <ShopLink name={shopLabel(r)} lat={r.shop_latitude} lng={r.shop_longitude} />
+                          </Td>
                           <Td className="text-gray-600">
                             {r.phone ? (
                               <a href={`tel:${r.phone}`} className="text-blue-600 hover:underline">{r.phone}</a>
                             ) : "—"}
                           </Td>
-                          <Td><ShopLink name={r.shop_name ?? "—"} lat={r.shop_latitude} lng={r.shop_longitude} /></Td>
                           <Td className="text-gray-600">{r.shop_address ?? "—"}</Td>
                           <Td className="text-gray-600">{r.mill_name}</Td>
                           <Td className="text-center text-xs text-gray-600">
                             {r.bags_10} / {r.bags_15} / {r.bags_20}
-                          </Td>
-                          <Td>
-                            {done
-                              ? <Badge color="green">Fulfilled</Badge>
-                              : r.issued_bags > 0
-                                ? <Badge color="amber">Partial</Badge>
-                                : <Badge color="gray">Not issued</Badge>}
                           </Td>
                           <Td>
                             {r.survey_photo ? (
@@ -391,7 +442,7 @@ export function PublicAdvances({ token }: { token: string }) {
                                   {/* eslint-disable-next-line @next/next/no-img-element */}
                                   <img
                                     src={r.survey_photo}
-                                    alt={`Survey at ${r.shop_name ?? r.shopkeeper_name}`}
+                                    alt={`Survey at ${shopLabel(r)}`}
                                     className="h-10 w-10 rounded border border-gray-200 object-cover"
                                   />
                                 </a>
@@ -408,9 +459,7 @@ export function PublicAdvances({ token }: { token: string }) {
                                 )}
                               </div>
                             ) : (
-                              <span className="text-xs text-gray-400">
-                                {done ? "not surveyed" : "—"}
-                              </span>
+                              <span className="text-xs text-gray-400">—</span>
                             )}
                           </Td>
                         </tr>
