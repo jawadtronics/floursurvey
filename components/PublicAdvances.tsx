@@ -279,7 +279,7 @@ export function PublicAdvances({ token }: { token: string }) {
         <div>
           <div className="text-base font-semibold text-gray-900">Government of the Punjab</div>
           <div className="text-xs uppercase tracking-wide text-gray-500">
-            Price Control and Commodities Management Department · Flour Distribution Tracking
+            Price Control and Consumer Protection Department · Flour Distribution Tracking
           </div>
         </div>
         <div className="ml-auto text-right">
