@@ -279,25 +279,13 @@ export function PublicAdvances({ token }: { token: string }) {
         <div>
           <div className="text-base font-semibold text-gray-900">Government of the Punjab</div>
           <div className="text-xs uppercase tracking-wide text-gray-500">
-            Food Department · Flour Distribution Tracking
+            Price Control and Commodities Management Department · Flour Distribution Tracking
           </div>
         </div>
         <div className="ml-auto text-right">
           <div className="text-sm font-medium text-gray-800">{meta.label}</div>
           <div className="text-xs text-gray-500">{scope}</div>
         </div>
-      </div>
-
-      <div className="mb-4">
-        <h1 className="text-xl font-semibold text-gray-900">Expected Advances — by zone</h1>
-        <p className="mt-0.5 text-sm text-gray-500">
-          What each shop is due to receive on {fmtDate(date)}, and whether it has arrived.
-          {date === meta.today
-            ? " Pick another date to see an earlier day — that needs the PIN."
-            : pin
-              ? " Unlocked with the PIN for this visit."
-              : ""}
-        </p>
       </div>
 
       <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-200/70 bg-white/85 shadow-[0_10px_30px_-12px_rgba(6,46,32,0.22)] ring-1 ring-black/5 backdrop-blur-sm">
@@ -363,14 +351,16 @@ export function PublicAdvances({ token }: { token: string }) {
           </div>
         </div>
 
+        {/* Dividers only once the row is wide enough to hold all three on one
+            line; wrapped items would otherwise carry a stray vertical rule. */}
         {rows && rows.length > 0 && (
-          <div className="flex flex-wrap divide-x divide-emerald-100 px-5 py-3">
+          <div className="flex flex-wrap gap-y-2 px-5 py-3 sm:divide-x sm:divide-emerald-100">
             {[
               { k: "Shops", v: filtered.length },
               { k: "Zones", v: groups.length },
               { k: "10 kg bags expected", v: totalExpected },
             ].map((t, i) => (
-              <div key={t.k} className={i === 0 ? "pr-5" : "px-5"}>
+              <div key={t.k} className={"pr-6 " + (i === 0 ? "sm:pr-5" : "sm:px-5")}>
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700/70">{t.k}</div>
                 <div className="text-lg font-bold text-gray-900">{t.v.toLocaleString()}</div>
               </div>
