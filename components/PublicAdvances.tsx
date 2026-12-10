@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -33,8 +32,39 @@ const REASON: Record<string, string> = {
   unknown: "This link does not exist. Check the address you were given.",
   disabled: "This link has been switched off by the administrator.",
   expired: "This link has expired.",
-  unavailable: "This link is no longer available.",
+  unavailable: "The server did not answer just now. Please try again in a moment.",
+  offline: "Could not connect. Check your internet connection and try again.",
 };
+
+/** Failures that say nothing about the link itself — worth a retry. */
+const TRANSIENT = new Set(["unavailable", "offline"]);
+
+/**
+ * Ask floursurvey.com (not the database host) for this link's data. Some
+ * mobile networks cannot reach the database host directly, so the page only
+ * ever talks to its own origin. One quiet retry covers a dropped connection.
+ */
+async function relay<T>(token: string, body: Record<string, unknown>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(`/p/${encodeURIComponent(token)}/data`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => null);
+      if (data && typeof data === "object" && "ok" in data) {
+        if (!data.ok && TRANSIENT.has(data.reason) && attempt === 0) throw new Error("retry");
+        return data as T;
+      }
+      throw new Error(`relay ${res.status}`);
+    } catch {
+      if (attempt >= 1) return { ok: false, reason: "offline" } as T;
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
 
 /** The shop's own name, falling back to the shopkeeper's when it has none. */
 function shopLabel(r: PublicRow): string {
@@ -132,7 +162,6 @@ function PinDialog({
 }
 
 export function PublicAdvances({ token }: { token: string }) {
-  const supabase = useMemo(() => createClient(), []);
   const [meta, setMeta] = useState<Meta | null>(null);
   const [rows, setRows] = useState<PublicRow[] | null>(null);
   const [surveyors, setSurveyors] = useState<ZoneSurveyor[]>([]);
@@ -148,33 +177,28 @@ export function PublicAdvances({ token }: { token: string }) {
   const [pinErr, setPinErr] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
 
+  const [attempt, setAttempt] = useState(0); // bumped by "Try again"
+
   useEffect(() => {
     (async () => {
-      const { data, error } = await supabase.rpc("public_link_open", { p_token: token });
-      if (error) return setMeta({ ok: false, reason: "unavailable" });
-      const m = data as Meta;
+      setMeta(null);
+      const m = await relay<Meta>(token, { action: "open" });
       setMeta(m);
-      if (m.ok && m.today) setDate(m.today);
+      if (m.ok && m.today) setDate((d) => d || m.today!);
     })();
-  }, [supabase, token]);
+  }, [token, attempt]);
 
   const fetchRows = useCallback(
     async (d: string, withPin: string | null) => {
-      const { data, error } = await supabase.rpc("public_link_rows", {
-        p_token: token,
-        p_date: d,
-        p_pin: withPin,
-      });
-      if (error) return { ok: false as const, reason: "unavailable" };
-      return data as {
+      return relay<{
         ok: boolean;
         reason?: string;
         date?: string;
         rows?: PublicRow[];
         surveyors?: ZoneSurveyor[];
-      };
+      }>(token, { action: "rows", date: d, pin: withPin });
     },
-    [supabase, token],
+    [token],
   );
 
   useEffect(() => {
@@ -212,12 +236,24 @@ export function PublicAdvances({ token }: { token: string }) {
   if (!meta) return <div className="py-20"><Spinner label="Opening…" /></div>;
 
   if (!meta.ok) {
+    // A connection problem is not the link's fault: say so, and offer a retry
+    // rather than a padlock that reads like the link was switched off.
+    const transient = TRANSIENT.has(meta.reason ?? "");
     return (
-      <Card className="mx-auto max-w-lg p-8 text-center">
-        <div className="mb-3 text-3xl">🔒</div>
-        <h1 className="mb-2 text-lg font-semibold text-gray-900">Link unavailable</h1>
-        <p className="text-sm text-gray-600">{REASON[meta.reason ?? ""] ?? "This link cannot be opened."}</p>
-      </Card>
+      <div className="px-4 py-16">
+        <Card className="mx-auto max-w-lg p-8 text-center">
+          <div className="mb-3 text-3xl">{transient ? "📶" : "🔒"}</div>
+          <h1 className="mb-2 text-lg font-semibold text-gray-900">
+            {transient ? "Could not load the page" : "Link unavailable"}
+          </h1>
+          <p className="text-sm text-gray-600">{REASON[meta.reason ?? ""] ?? "This link cannot be opened."}</p>
+          {transient && (
+            <div className="mt-5">
+              <Button onClick={() => setAttempt((a) => a + 1)}>Try again</Button>
+            </div>
+          )}
+        </Card>
+      </div>
     );
   }
 
