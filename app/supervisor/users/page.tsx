@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetchAll";
 import {
   Alert,
   Badge,
@@ -38,7 +39,12 @@ export default function SupervisorUsers() {
 
   const load = useCallback(async () => {
     const [u, d, z] = await Promise.all([
-      supabase.from("v_users").select("*").order("role").order("full_name"),
+      // Every account, past the 1,000-row page size, by role then name.
+      fetchAll<Profile>(supabase, "v_users", ["id"])
+        .then((data) => ({
+          data: data.sort((a, b) => a.role.localeCompare(b.role) || a.full_name.localeCompare(b.full_name)),
+        }))
+        .catch(() => ({ data: [] as Profile[] })),
       supabase.from("districts").select("*").order("name"),
       supabase.from("zones").select("*").order("name"),
     ]);

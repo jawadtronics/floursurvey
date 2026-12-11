@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetchAll";
 import {
   Badge,
   Button,
@@ -46,7 +47,10 @@ export default function ManageUsersPage() {
 
   const load = useCallback(async () => {
     const [u, d, z, md] = await Promise.all([
-      supabase.from("v_users").select("*").order("created_at", { ascending: false }),
+      // Every account, past the 1,000-row page size, newest first.
+      fetchAll<Profile>(supabase, "v_users", ["id"])
+        .then((data) => ({ data: data.sort((a, b) => b.created_at.localeCompare(a.created_at)) }))
+        .catch(() => ({ data: [] as Profile[] })),
       supabase.from("districts").select("*").order("name"),
       supabase.from("zones").select("*").order("name"),
       supabase.rpc("my_district"),
@@ -123,8 +127,8 @@ export default function ManageUsersPage() {
                 {incomplete.length} shop{incomplete.length === 1 ? "" : "s"} need{incomplete.length === 1 ? "s" : ""} details
               </p>
               <p className="text-xs text-amber-800">
-                Created from an advance upload. Add the zone, licence number and map pin —
-                until a zone is set, no survey person can be sent to the shop.
+                Added from an advance upload or an imported list. Fill in the missing zone,
+                licence number or map pin on the Needs Attention page.
               </p>
             </div>
             <Button
@@ -134,6 +138,12 @@ export default function ManageUsersPage() {
             >
               Show them
             </Button>
+            <a
+              href="/dfc/attention"
+              className="rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700"
+            >
+              Open Needs Attention
+            </a>
           </div>
         </div>
       )}

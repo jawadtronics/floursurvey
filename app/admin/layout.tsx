@@ -14,6 +14,7 @@ export default async function AdminLayout({
         links={[
           { href: "/admin", label: "Overview" },
           { href: "/admin/users", label: "Users" },
+          { href: "/admin/attention", label: "Needs Attention" },
           { href: "/admin/districts", label: "Districts & Zones" },
           { href: "/admin/links", label: "Public Links" },
           { href: "/admin/history", label: "History" },

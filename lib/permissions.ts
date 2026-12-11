@@ -78,6 +78,7 @@ export const NAV_LINKS: Record<PermRole, { href: string; label: string; perm?: s
   dfc: [
     { href: "/dfc", label: "Home" },
     { href: "/dfc/users", label: "Manage Users", perm: "page.users" },
+    { href: "/dfc/attention", label: "Needs Attention", perm: "page.users" },
     { href: "/dfc/quotas", label: "Mill Quotas", perm: "page.quotas" },
     { href: "/dfc/advances", label: "Expected Advances", perm: "page.advances" },
     { href: "/dfc/history", label: "View History", perm: "page.history" },

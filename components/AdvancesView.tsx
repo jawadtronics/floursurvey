@@ -605,12 +605,19 @@ function AddDialog({
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase
-        .from("v_users")
-        .select("id, full_name, shop_name, zone")
-        .eq("role", "shopkeeper")
-        .order("full_name");
-      setShops((data as typeof shops) ?? []);
+      // Every shopkeeper, past the 1,000-row page size (Lahore-II alone has ~2,900).
+      const all: typeof shops = [];
+      for (let from = 0; ; from += 1000) {
+        const { data } = await supabase
+          .from("v_users")
+          .select("id, full_name, shop_name, zone")
+          .eq("role", "shopkeeper")
+          .order("full_name").order("id")
+          .range(from, from + 999);
+        all.push(...((data as typeof shops) ?? []));
+        if (!data || data.length < 1000) break;
+      }
+      setShops(all);
     })();
   }, [supabase]);
 

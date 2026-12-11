@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAll } from "@/lib/fetchAll";
 import {
   Badge,
   Button,
@@ -39,7 +40,10 @@ export default function AdminUsersPage() {
 
   const load = useCallback(async () => {
     const [u, d, z] = await Promise.all([
-      supabase.from("v_users").select("*").order("created_at", { ascending: false }),
+      // Every account, past the 1,000-row page size, newest first.
+      fetchAll<Profile>(supabase, "v_users", ["id"])
+        .then((data) => ({ data: data.sort((a, b) => b.created_at.localeCompare(a.created_at)) }))
+        .catch(() => ({ data: [] as Profile[] })),
       supabase.from("districts").select("*").order("name"),
       supabase.from("zones").select("*").order("name"),
     ]);
