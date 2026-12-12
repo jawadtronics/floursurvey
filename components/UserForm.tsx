@@ -224,8 +224,22 @@ export function UserForm({
   });
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [myId, setMyId] = useState<string | null>(null);
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => setMyId(data.user?.id ?? null));
+  }, [supabase]);
 
   const isShop = role === "shopkeeper";
+  // Only a Super Admin's form (the one offering every role) may change a role,
+  // only between roles that sign in, and never on the admin's own account.
+  // The database enforces the same rules.
+  const canChangeRole =
+    isEdit &&
+    allowedRoles.includes("super_admin") &&
+    editing!.role !== "shopkeeper" &&
+    myId !== null &&
+    editing!.id !== myId;
+  const roleChanged = isEdit && role !== editing!.role;
   const isSupervisor = role === "supervisor";
   const isVisitor = role === "visitor";
   // Shopkeepers have no dashboard, so they get no sign-in credentials.
@@ -325,6 +339,7 @@ export function UserForm({
       const { error } = await supabase.rpc("admin_update_user", {
         p_id: editing!.id,
         p_full_name: fullName.trim(),
+        ...(roleChanged ? { p_role: role } : {}),
         ...common,
         ...visitorExtra,
         ...surveyExtra,
@@ -352,6 +367,45 @@ export function UserForm({
   return (
     <Modal open onClose={onClose} size="lg" title={isEdit ? `Edit ${editing?.full_name}` : "Register New User"}>
       <div className="space-y-4">
+        {canChangeRole && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Role" required>
+              <Select
+                value={role}
+                onChange={(e) => {
+                  const r = e.target.value as Role;
+                  setRole(r);
+                  if (r === editing!.role) {
+                    setZone(editing!.zone ?? "");
+                    setZonesSel(editing!.role === "survey" ? zoneList(editing!) : []);
+                    setPerms(r === "dfc" || r === "supervisor" ? editing!.permissions ?? allPermissions(r) : []);
+                  } else {
+                    setZone("");
+                    setZonesSel([]);
+                    setPerms(r === "dfc" || r === "supervisor" ? allPermissions(r) : []);
+                  }
+                }}
+              >
+                {allowedRoles.filter((r) => r !== "shopkeeper").map((r) => (
+                  <option key={r} value={r}>{ROLE_LABEL[r]}</option>
+                ))}
+              </Select>
+            </Field>
+            {editing?.email && (
+              <Field label="Sign-in email">
+                <Input value={editing.email} readOnly disabled />
+              </Field>
+            )}
+          </div>
+        )}
+        {roleChanged && (
+          <Alert tone="info">
+            Changing {editing!.full_name} from {ROLE_LABEL[editing!.role]} to {ROLE_LABEL[role]}. They keep the same
+            email and password, and their past records stay as they are. Details that don&apos;t apply to a{" "}
+            {ROLE_LABEL[role]} will be cleared when you save.
+          </Alert>
+        )}
+
         {!isEdit && (
           <Field label="Role" required>
             <Select

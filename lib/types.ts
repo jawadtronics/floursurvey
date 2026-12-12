@@ -73,6 +73,8 @@ export interface Profile {
    * permission, which is what accounts created before the board carry.
    */
   permissions?: string[] | null;
+  /** Sign-in email. Only filled for a Super Admin, and never for shopkeepers. */
+  email?: string | null;
 }
 
 export interface EffectiveLine {

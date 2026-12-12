@@ -66,7 +66,7 @@ export default function AdminUsersPage() {
 
   const filtered = users.filter((u) => {
     if (roleF !== "all" && u.role !== roleF) return false;
-    if (q && !`${u.full_name} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
+    if (q && !`${u.full_name} ${u.email ?? ""} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
       return false;
     return true;
   });
@@ -81,7 +81,7 @@ export default function AdminUsersPage() {
 
       <Card className="mb-4 p-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / phone / CNIC / shop" /></Field>
+          <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / email / phone / CNIC / shop" /></Field>
           <Field label="Role">
             <Select value={roleF} onChange={(e) => setRoleF(e.target.value)}>
               <option value="all">All roles</option>
@@ -97,7 +97,7 @@ export default function AdminUsersPage() {
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Name</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th>
+              <Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th>
               <Th>Phone</Th><Th>Status</Th><Th>Created</Th><Th></Th>
             </tr></thead>
             <tbody>
@@ -107,6 +107,7 @@ export default function AdminUsersPage() {
                     {u.full_name}
                     {u.shop_name && <span className="block text-xs text-gray-400">{u.shop_name}</span>}
                   </Td>
+                  <Td className="text-gray-600">{u.email ?? "—"}</Td>
                   <Td>
                     <Badge color={u.role === "super_admin" ? "blue" : u.role === "supervisor" ? "amber" : "gray"}>{ROLE_LABEL[u.role]}</Badge>
                     {(u.role === "dfc" || u.role === "supervisor") && u.permissions != null && (
