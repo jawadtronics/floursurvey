@@ -194,13 +194,27 @@ export function AdvanceUpload({ onClose, onDone }: { onClose: () => void; onDone
   async function run(commit: boolean) {
     setBusy(true);
     setErr(null);
-    const { data, error } = await supabase.rpc("dfc_import_advances", {
-      p_rows: rows,
-      p_commit: commit,
-    });
+    // Send the sheet in slices so a very large file never runs into the
+    // database's per-request time limit. Rows are independent, so slicing
+    // gives the same result as one big request.
+    const SLICE = 500;
+    const out: ResultRow[] = [];
+    for (let i = 0; i < rows.length; i += SLICE) {
+      const { data, error } = await supabase.rpc("dfc_import_advances", {
+        p_rows: rows.slice(i, i + SLICE),
+        p_commit: commit,
+      });
+      if (error) {
+        setBusy(false);
+        setErr(
+          (out.length ? `Stopped after ${out.length} rows` + (commit ? " (those were saved)" : "") + ": " : "") +
+            error.message,
+        );
+        return;
+      }
+      out.push(...(((data as { rows?: ResultRow[] })?.rows ?? []) as ResultRow[]));
+    }
     setBusy(false);
-    if (error) { setErr(error.message); return; }
-    const out = ((data as { rows?: ResultRow[] })?.rows ?? []) as ResultRow[];
     if (commit) { setResults(out); onDone(); }
     else setPreview(out);
   }
