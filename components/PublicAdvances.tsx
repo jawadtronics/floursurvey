@@ -167,6 +167,7 @@ export function PublicAdvances({ token }: { token: string }) {
   const [surveyors, setSurveyors] = useState<ZoneSurveyor[]>([]);
   const [date, setDate] = useState<string>("");
   const [zone, setZone] = useState("all");
+  const [district, setDistrict] = useState("all");
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
@@ -257,9 +258,17 @@ export function PublicAdvances({ token }: { token: string }) {
     );
   }
 
-  const zones = Array.from(new Set((rows ?? []).map((r) => r.zone).filter(Boolean))).sort() as string[];
+  // A district filter only when the link covers more than one district.
+  const districtList = Array.from(new Set([
+    ...(meta.districts ?? []),
+    ...(rows ?? []).map((r) => r.district).filter(Boolean),
+  ])).sort() as string[];
+  const multiDistrict = districtList.length > 1;
+  const inDistrict = (r: PublicRow) => !multiDistrict || district === "all" || r.district === district;
+  const zones = Array.from(new Set((rows ?? []).filter(inDistrict).map((r) => r.zone).filter(Boolean))).sort() as string[];
   const needle = q.trim().toLowerCase();
   const filtered = (rows ?? []).filter((r) => {
+    if (!inDistrict(r)) return false;
     if (zone !== "all" && r.zone !== zone) return false;
     if (!needle) return true;
     return [r.shopkeeper_name, r.shop_name, r.phone, r.shop_address, r.mill_name]
@@ -326,7 +335,7 @@ export function PublicAdvances({ token }: { token: string }) {
 
       <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-200/70 bg-white/85 shadow-[0_10px_30px_-12px_rgba(6,46,32,0.22)] ring-1 ring-black/5 backdrop-blur-sm">
         <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 px-5 py-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className={"grid gap-3 sm:grid-cols-2 " + (multiDistrict ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
                 Supply date
@@ -341,6 +350,22 @@ export function PublicAdvances({ token }: { token: string }) {
                 {date === meta.today ? "Today — open to everyone" : pin ? "Unlocked with the PIN" : "PIN needed"}
               </span>
             </label>
+
+            {multiDistrict && (
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
+                  District
+                </span>
+                <select
+                  value={district}
+                  onChange={(e) => { setDistrict(e.target.value); setZone("all"); }}
+                  className="w-full rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm font-medium text-gray-900 shadow-sm outline-none focus:border-white focus:ring-2 focus:ring-white/60"
+                >
+                  <option value="all">All districts</option>
+                  {districtList.map((d) => <option key={d}>{d}</option>)}
+                </select>
+              </label>
+            )}
 
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">

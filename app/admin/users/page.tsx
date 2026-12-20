@@ -23,7 +23,7 @@ import { allPermissions } from "@/lib/permissions";
 import { fmtDate } from "@/lib/format";
 import { ROLE_LABEL, zoneLabel, type Profile, type Role } from "@/lib/types";
 
-const ALL_ROLES: Role[] = ["super_admin", "supervisor", "dfc", "flour_mill", "shopkeeper", "survey", "visitor"];
+const ALL_ROLES: Role[] = ["super_admin", "supervisor", "dfc", "flour_mill", "shopkeeper", "survey", "visitor", "zone_manager"];
 
 export default function AdminUsersPage() {
   const supabase = useMemo(() => createClient(), []);
@@ -138,7 +138,7 @@ export default function AdminUsersPage() {
           districts={districts}
           zones={zones}
           editing={editing}
-          allowedRoles={["dfc", "supervisor", "super_admin", "flour_mill", "shopkeeper", "survey", "visitor"]}
+          allowedRoles={["dfc", "supervisor", "super_admin", "flour_mill", "shopkeeper", "survey", "visitor", "zone_manager"]}
           onClose={() => setFormOpen(false)}
           onSaved={() => { setFormOpen(false); load(); }}
         />

@@ -84,13 +84,14 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
   const [millF, setMillF] = useState("all");
   const [districtF, setDistrictF] = useState("all");
   const [statusF, setStatusF] = useState("all");
+  const [advF, setAdvF] = useState("all");
   const [editing, setEditing] = useState<MillQuota | null>(null);
 
   const load = useCallback(async () => {
     setQuotas(null);
     const [qk, mk] = await Promise.all([
       supabase.rpc("get_mill_quotas", { p_date: date }),
-      supabase.from("v_users").select("*").eq("role", "flour_mill").order("full_name"),
+      supabase.from("v_users").select("*").eq("role", "flour_mill").eq("is_active", true).order("full_name"),
     ]);
     setQuotas((qk.data as MillQuota[]) ?? []);
     setMills((mk.data as Profile[]) ?? []);
@@ -193,15 +194,27 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
       : statusF === "behind" ? (q.targetMt > 0 && !q.met)
       : !q.has_quota
     )
+    .filter((q) =>
+      advF === "all" ? true : advF === "yes" ? q.adv_shops > 0 : q.adv_shops === 0
+    )
     .sort((a, b) => a.pct - b.pct || b.targetMt - a.targetMt);
+
+  // Counted before the advance filter, so the two numbers always add up.
+  const inScope = (quotas ?? [])
+    .filter((q) => millF === "all" || q.mill_id === millF)
+    .filter((q) => districtF === "all" || q.district === districtF);
+  const uploadedN = inScope.filter((q) => q.adv_shops > 0).length;
+  const missingN = inScope.length - uploadedN;
 
   function exportCsv() {
     downloadCsv(`mill_quotas_${date}.csv`, [
       ["Date", "Mill", "District", "Regular MT", "Grinding MT", "KPK MT",
-       "Total quota", "Required flour", "Flour issued", "Progress %", "Quota set"],
+       "Total quota", "Required flour", "Flour issued", "Progress %", "Quota set",
+       "Expected advance uploaded", "Advance shops", "Advance bags"],
       ...rows.map((q) => [
         date, q.mill_name, q.district, q.regular_quota, q.pending_quota, q.kpk_quota,
         q.totalMt, q.targetMt, q.issued_today, q.targetMt > 0 ? q.pct : "", q.has_quota ? "yes" : "no",
+        q.adv_shops > 0 ? "yes" : "no", q.adv_shops, q.adv_bags,
       ]),
     ]);
   }
@@ -233,7 +246,7 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
       {banner && <div className="mb-4"><Alert tone={banner.tone}>{banner.msg}</Alert></div>}
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="Date">
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
@@ -257,7 +270,26 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
               <option value="none">No quota set</option>
             </Select>
           </Field>
+          <Field label="Expected advance">
+            <Select value={advF} onChange={(e) => setAdvF(e.target.value)}>
+              <option value="all">All</option>
+              <option value="yes">Uploaded</option>
+              <option value="no">Not uploaded</option>
+            </Select>
+          </Field>
         </div>
+        {quotas && (
+          <div className="mt-3 flex flex-wrap gap-2 text-sm">
+            <button onClick={() => setAdvF(advF === "yes" ? "all" : "yes")}
+              className={"rounded-full px-3 py-1 font-medium " + (advF === "yes" ? "bg-emerald-600 text-white" : "bg-emerald-100 text-emerald-800")}>
+              ✅ {uploadedN} uploaded an expected advance for {date}
+            </button>
+            <button onClick={() => setAdvF(advF === "no" ? "all" : "no")}
+              className={"rounded-full px-3 py-1 font-medium " + (advF === "no" ? "bg-red-600 text-white" : "bg-red-100 text-red-800")}>
+              ❌ {missingN} did not
+            </button>
+          </div>
+        )}
       </Card>
 
       {quotas === null ? (
@@ -276,6 +308,7 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
               <Th className="text-right">Required flour</Th>
               <Th className="text-right">Flour issued</Th>
               <Th>Progress</Th>
+              <Th>Expected advance</Th>
               {canEdit && <Th></Th>}
             </tr></thead>
             <tbody>
@@ -301,6 +334,16 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
                         </div>
                         <span className="text-xs text-gray-500">{targetMt > 0 ? `${pct}%` : "—"}</span>
                       </div>
+                    </Td>
+                    <Td>
+                      {q.adv_shops > 0 ? (
+                        <span className="text-emerald-700">
+                          ✅ Uploaded
+                          <span className="block text-xs text-gray-500">{q.adv_shops} shop{q.adv_shops === 1 ? "" : "s"} · {q.adv_bags.toLocaleString()} bags</span>
+                        </span>
+                      ) : (
+                        <span className="text-red-600">❌ Not uploaded</span>
+                      )}
                     </Td>
                     {canEdit && (
                       <Td>

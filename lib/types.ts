@@ -5,7 +5,8 @@ export type Role =
   | "flour_mill"
   | "shopkeeper"
   | "survey"
-  | "visitor";
+  | "visitor"
+  | "zone_manager";
 
 export type LineStatus = "issued" | "received" | "not_received";
 
@@ -17,6 +18,7 @@ export const ROLE_HOME: Record<Role, string> = {
   shopkeeper: "/login", // shopkeepers have no dashboard — deliveries are auto-received
   survey: "/survey",
   visitor: "/visitor",
+  zone_manager: "/zones",
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -27,6 +29,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   shopkeeper: "Shopkeeper",
   survey: "Survey Person",
   visitor: "Visitor",
+  zone_manager: "Zone Manager",
 };
 
 export interface Notice {
@@ -286,6 +289,9 @@ export interface MillQuota {
   total_quota: number;
   issued_today: number;
   has_quota: boolean;
+  /** Shops and bags on the mill's expected advance for the date (0 = none uploaded). */
+  adv_shops: number;
+  adv_bags: number;
 }
 
 // Variance flagging (Q14): serious if > 5 bags OR > 10% of received.
