@@ -1,5 +1,6 @@
 "use client";
 
+import { InactiveBadge } from "@/components/ActiveToggleDialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/fetchAll";
@@ -157,7 +158,7 @@ export default function SupervisorUsers() {
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
                   <Td>{u.phone ?? "—"}</Td>
-                  <Td>{u.is_active ? <Badge color="green">Active</Badge> : <Badge color="gray">Inactive</Badge>}</Td>
+                  <Td>{u.is_active ? <Badge color="green">Active</Badge> : <InactiveBadge reason={u.deactivation_reason} />}</Td>
                   <Td className="text-gray-500">{fmtDate(u.created_at)}</Td>
                   <Td>
                     <div className="flex gap-2">

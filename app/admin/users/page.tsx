@@ -17,7 +17,7 @@ import {
   Th,
   TableWrap,
 } from "@/components/ui";
-import { ConfirmDialog } from "@/components/Modal";
+import { ActiveToggleDialog, InactiveBadge } from "@/components/ActiveToggleDialog";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
 import { allPermissions } from "@/lib/permissions";
 import { fmtDate } from "@/lib/format";
@@ -36,7 +36,6 @@ export default function AdminUsersPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [toToggle, setToToggle] = useState<Profile | null>(null);
-  const [toggling, setToggling] = useState(false);
 
   const load = useCallback(async () => {
     const [u, d, z] = await Promise.all([
@@ -55,14 +54,7 @@ export default function AdminUsersPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  async function toggleActive() {
-    if (!toToggle) return;
-    setToggling(true);
-    await supabase.rpc("admin_set_active", { p_id: toToggle.id, p_active: !toToggle.is_active });
-    setToggling(false);
-    setToToggle(null);
-    load();
-  }
+
 
   const filtered = users.filter((u) => {
     if (roleF !== "all" && u.role !== roleF) return false;
@@ -122,7 +114,7 @@ export default function AdminUsersPage() {
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
                   <Td>{u.phone ?? "—"}</Td>
-                  <Td>{u.is_active ? <Badge color="green">Active</Badge> : <Badge color="gray">Inactive</Badge>}</Td>
+                  <Td>{u.is_active ? <Badge color="green">Active</Badge> : <InactiveBadge reason={u.deactivation_reason} />}</Td>
                   <Td className="text-gray-500">{fmtDate(u.created_at)}</Td>
                   <Td>
                     <div className="flex gap-2">
@@ -152,19 +144,11 @@ export default function AdminUsersPage() {
         />
       )}
 
-      <ConfirmDialog
-        open={!!toToggle}
-        title={toToggle?.is_active ? "Deactivate user?" : "Reactivate user?"}
-        message={
-          toToggle?.is_active
-            ? `${toToggle?.full_name} will no longer be able to sign in. Accounts are deactivated, never deleted.`
-            : `${toToggle?.full_name} will be able to sign in again.`
-        }
-        confirmLabel={toToggle?.is_active ? "Deactivate" : "Reactivate"}
-        danger={toToggle?.is_active}
-        loading={toggling}
-        onConfirm={toggleActive}
-        onCancel={() => setToToggle(null)}
+      <ActiveToggleDialog
+        user={toToggle}
+        deactivateNote="will no longer be able to sign in."
+        onClose={() => setToToggle(null)}
+        onDone={() => { setToToggle(null); load(); }}
       />
     </div>
   );

@@ -22,6 +22,8 @@ export async function getProfile(): Promise<Profile | null> {
 export async function requireRole(allowed: Role[]): Promise<Profile> {
   const profile = await getProfile();
   if (!profile) redirect("/login");
+  // A deactivated account is sent to sign-in, which shows the reason.
+  if (!profile.is_active) redirect("/login?deactivated=1");
   if (!allowed.includes(profile.role)) redirect(ROLE_HOME[profile.role]);
   return profile;
 }
