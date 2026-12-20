@@ -7,7 +7,8 @@ import type { AnalyticsKind } from "@/components/analytics";
 export default async function DfcHome() {
   const profile = await getProfile();
   // Each panel is a permission a Super Admin can switch off for this DFC.
-  const show = (["zone", "surveyor"] as AnalyticsKind[]).filter((k) =>
+  // Surveyor ranking has its own Surveyors tab now.
+  const show = (["zone"] as AnalyticsKind[]).filter((k) =>
     can(profile, `panel.${k}`),
   );
 
@@ -15,7 +16,7 @@ export default async function DfcHome() {
     <div>
       <PageHeader
         title="District Food Controller"
-        subtitle="Your district at a glance — issue flow, zone coverage and surveyor performance."
+        subtitle="Your district at a glance — issue flow and zone coverage."
       />
       <Dashboard
         show={show}

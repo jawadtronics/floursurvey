@@ -3,7 +3,7 @@
 import { createContext, useContext } from "react";
 import { usePathname } from "next/navigation";
 import { Alert } from "@/components/ui";
-import { ROUTE_PERMS, can } from "@/lib/permissions";
+import { ROUTE_PERMS, can, canAny } from "@/lib/permissions";
 
 type Perms = { role: string | null; permissions: string[] | null };
 
@@ -45,7 +45,7 @@ export function PermissionGate({ children }: { children: React.ReactNode }) {
     (r) => pathname === r.prefix || pathname.startsWith(r.prefix + "/"),
   ).sort((a, b) => b.prefix.length - a.prefix.length)[0];
 
-  if (match && !can(p, match.key)) {
+  if (match && !canAny(p, match.key)) {
     return (
       <Alert tone="info">
         You don&apos;t have access to this page. Ask a Super Admin to enable it for your

@@ -20,15 +20,41 @@ export async function fetchAll<T>(
   orderBy: string[],
   columns = "*"
 ): Promise<T[]> {
-  const out: T[] = [];
-  for (let page = 0; page <= 200; page++) {
-    let q = supabase.from(view).select(columns).range(page * PAGE, page * PAGE + PAGE - 1);
+  const page = async (n: number, withCount = false) => {
+    let q = supabase
+      .from(view)
+      .select(columns, withCount ? { count: "exact" } : undefined)
+      .range(n * PAGE, n * PAGE + PAGE - 1);
     for (const col of orderBy) q = q.order(col, { ascending: true });
-    const { data, error } = await q;
+    const { data, error, count } = await q;
     if (error) throw error;
-    if (!data) break;
-    out.push(...(data as T[]));
-    if (data.length < PAGE) break;
+    return { rows: (data ?? []) as T[], count: count ?? null };
+  };
+
+  // The first page also says how many rows there are, so every other page
+  // can be fetched at the same time instead of one after another.
+  const first = await page(0, true);
+  if (first.rows.length < PAGE) return first.rows;
+  const total = first.count ?? 0;
+  const pages = Math.max(1, Math.min(Math.ceil(total / PAGE), 200));
+
+  const rest: T[][] = new Array(Math.max(pages - 1, 0));
+  let next = 1;
+  const worker = async () => {
+    while (next < pages) {
+      const n = next++;
+      rest[n - 1] = (await page(n)).rows;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, pages - 1) }, worker));
+
+  const out = first.rows.concat(...rest);
+  // Rows added while we were paging can push the count past our estimate:
+  // keep going one page at a time until a short page, as before.
+  for (let n = pages; out.length === n * PAGE && n <= 200; n++) {
+    const more = (await page(n)).rows;
+    out.push(...more);
+    if (more.length < PAGE) break;
   }
   return out;
 }

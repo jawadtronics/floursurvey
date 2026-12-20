@@ -72,7 +72,7 @@ export default function SurveyPendingPage() {
     <div>
       <PageHeader
         title="Today's Shops in My Zones"
-        subtitle="Shops flour is expected at today. Visit each one and record what the shopkeeper reports — you never see the system figures."
+        subtitle="Shops flour is expected at today. Visit each one and record what the shopkeeper reports."
       >
         <div className="flex rounded-lg border border-gray-300 p-0.5">
           <button
@@ -137,6 +137,23 @@ export default function SurveyPendingPage() {
                     flour expected today
                   </span>
                 </div>
+                {(s.mills ?? []).length > 0 && (
+                  <div className="mt-3 space-y-1.5">
+                    {(s.mills ?? []).map((m, i) => (
+                      <div key={i} className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs">
+                        <div className="font-medium text-amber-900">🏭 {m.mill_name}</div>
+                        <div className="mt-0.5 text-amber-800">
+                          Expected:{" "}
+                          {[
+                            m.bags_10 > 0 && `${m.bags_10} × 10 kg`,
+                            m.bags_15 > 0 && `${m.bags_15} × 15 kg`,
+                            m.bags_20 > 0 && `${m.bags_20} × 20 kg`,
+                          ].filter(Boolean).join(" · ") || "—"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="mt-4 flex gap-2">
                 {s.latitude != null && s.longitude != null && (
@@ -229,7 +246,7 @@ function SurveyForm({
     <Modal open={!!shop} onClose={onClose} title={`Survey — ${shop.shop_name ?? ""}`}>
       <p className="mb-4 text-sm text-gray-500">
         Ask the shopkeeper how many bags of each size are on hand and enter their
-        answer. Figures are recorded blind.
+        answer — record what they tell you, even if it differs from what was expected.
       </p>
       <div className="grid grid-cols-3 gap-3">
         <Field label="10 kg bags">

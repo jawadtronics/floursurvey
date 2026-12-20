@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { Nav, Shell } from "@/components/Nav";
 import { PermissionGate, PermissionProvider } from "@/components/Permissions";
-import { NAV_LINKS, can } from "@/lib/permissions";
+import { NAV_LINKS, canAny } from "@/lib/permissions";
 
 export default async function DfcLayout({
   children,
@@ -12,7 +12,7 @@ export default async function DfcLayout({
   // A Super Admin can switch pages off per DFC; a null list means everything,
   // which is what every account created before that feature carries.
   const links = NAV_LINKS.dfc
-    .filter((l) => !l.perm || can(profile, l.perm))
+    .filter((l) => !l.perm || canAny(profile, l.perm))
     .map(({ href, label }) => ({ href, label }));
 
   return (

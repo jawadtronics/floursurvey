@@ -1,7 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { Nav, Shell } from "@/components/Nav";
 import { PermissionGate, PermissionProvider } from "@/components/Permissions";
-import { NAV_LINKS, can } from "@/lib/permissions";
+import { NAV_LINKS, canAny } from "@/lib/permissions";
 
 export default async function SupervisorLayout({
   children,
@@ -10,7 +10,7 @@ export default async function SupervisorLayout({
 }) {
   const profile = await requireRole(["supervisor"]);
   const links = NAV_LINKS.supervisor
-    .filter((l) => !l.perm || can(profile, l.perm))
+    .filter((l) => !l.perm || canAny(profile, l.perm))
     .map(({ href, label }) => ({ href, label }));
 
   return (

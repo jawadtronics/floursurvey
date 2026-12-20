@@ -20,6 +20,12 @@ import {
 import { Modal } from "@/components/Modal";
 import { fmtDate } from "@/lib/format";
 import type { AdvanceRow } from "@/lib/types";
+import {
+  MillAdvanceUpload,
+  overQuota,
+  quotaText,
+  type ShopLookup,
+} from "@/components/MillAdvanceUpload";
 
 interface Line {
   shopkeeper_id: string;
@@ -40,6 +46,7 @@ export default function ExpectedAdvancePage() {
   const [lines, setLines] = useState<Line[]>([]);
   const [existing, setExisting] = useState<AdvanceRow[] | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ tone: "success" | "error"; msg: string } | null>(null);
 
@@ -109,11 +116,16 @@ export default function ExpectedAdvancePage() {
             <CardHeader
               title="Shopkeepers on this advance"
               subtitle={`${lines.length} added`}
-              action={<Button size="sm" onClick={() => setModalOpen(true)}>+ Add Shopkeeper</Button>}
+              action={
+                <div className="flex gap-2">
+                  <Button size="sm" variant="secondary" onClick={() => setUploadOpen(true)}>⬆ Upload file</Button>
+                  <Button size="sm" onClick={() => setModalOpen(true)}>+ Add Shopkeeper</Button>
+                </div>
+              }
             />
             {lines.length === 0 ? (
               <div className="px-5 py-10 text-center text-sm text-gray-500">
-                No shopkeepers yet. Add one by verifying their phone number.
+                No shopkeepers yet. Add one by verifying their phone number, or upload a file of many.
               </div>
             ) : (
               <TableWrap>
@@ -213,11 +225,20 @@ export default function ExpectedAdvancePage() {
       )}
 
       <AddShopkeeperModal
+        supplyDate={supplyDate}
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         existing={lines.map((l) => l.shopkeeper_id)}
         onAdd={(l) => { setLines((p) => [...p, l]); setModalOpen(false); }}
       />
+      {uploadOpen && (
+        <MillAdvanceUpload
+          supplyDate={supplyDate}
+          already={lines.map((l) => l.shopkeeper_id)}
+          onAccept={(add) => setLines((p) => [...p, ...add])}
+          onClose={() => setUploadOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -227,7 +248,9 @@ function AddShopkeeperModal({
   onClose,
   onAdd,
   existing,
+  supplyDate,
 }: {
+  supplyDate: string;
   open: boolean;
   onClose: () => void;
   onAdd: (l: Line) => void;
@@ -236,7 +259,7 @@ function AddShopkeeperModal({
   const supabase = useMemo(() => createClient(), []);
   const [phone, setPhone] = useState("");
   const [verifying, setVerifying] = useState(false);
-  const [found, setFound] = useState<{ shopkeeper_id: string; shopkeeper_name: string; shop_name: string } | null>(null);
+  const [found, setFound] = useState<ShopLookup | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [b10, setB10] = useState("");
   const [b15, setB15] = useState("");
@@ -250,12 +273,17 @@ function AddShopkeeperModal({
 
   async function verify() {
     setErr(null); setNotFound(false); setFound(null); setVerifying(true);
-    const { data, error } = await supabase.rpc("verify_shopkeeper", { p_phone: phone.trim() });
+    // Also returns the shop's daily quota still open for this date.
+    const { data, error } = await supabase.rpc("mill_lookup_shops", {
+      p_date: supplyDate,
+      p_phones: [phone.trim()],
+    });
     setVerifying(false);
     if (error) { setErr(error.message); return; }
-    if (!data?.found) { setNotFound(true); return; }
-    if (existing.includes(data.shopkeeper_id)) { setErr("This shopkeeper is already on this advance."); return; }
-    setFound(data);
+    const hit = (data as ShopLookup[] | null)?.[0];
+    if (!hit?.found) { setNotFound(true); return; }
+    if (existing.includes(hit.shopkeeper_id!)) { setErr("This shopkeeper is already on this advance."); return; }
+    setFound(hit);
   }
 
   const total = (Number(b10) || 0) + (Number(b15) || 0) + (Number(b20) || 0);
@@ -263,10 +291,12 @@ function AddShopkeeperModal({
   function add() {
     if (!found) return;
     if (total <= 0) { setErr("Enter at least one bag."); return; }
+    const over = overQuota(found, Number(b10) || 0, Number(b15) || 0, Number(b20) || 0);
+    if (over.length) { setErr(`Over this shop's daily quota: ${over.join(", ")}.`); return; }
     onAdd({
-      shopkeeper_id: found.shopkeeper_id,
-      shopkeeper_name: found.shopkeeper_name,
-      shop_name: found.shop_name,
+      shopkeeper_id: found.shopkeeper_id!,
+      shopkeeper_name: found.shopkeeper_name ?? "",
+      shop_name: found.shop_name ?? "",
       bags_10: Number(b10) || 0,
       bags_15: Number(b15) || 0,
       bags_20: Number(b20) || 0,
@@ -305,6 +335,14 @@ function AddShopkeeperModal({
               <div className="font-semibold text-emerald-800">{found.shopkeeper_name}</div>
               <div className="text-emerald-700">{found.shop_name}</div>
             </div>
+            {quotaText(found) ? (
+              <div className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">
+                <strong>Quota left on {supplyDate}:</strong> {quotaText(found)}
+                {found.special && <span className="ml-1 text-xs text-amber-700">(special shop)</span>}
+              </div>
+            ) : (
+              <div className="text-xs text-gray-500">No daily quota set for this shop.</div>
+            )}
             <div className="grid grid-cols-3 gap-3">
               <Field label="10 kg bags"><Input type="number" min={0} value={b10} onChange={(e) => setB10(e.target.value)} /></Field>
               <Field label="15 kg bags"><Input type="number" min={0} value={b15} onChange={(e) => setB15(e.target.value)} /></Field>

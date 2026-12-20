@@ -29,6 +29,7 @@ export const PERMISSION_GROUPS: PermGroup[] = [
     items: [
       { key: "page.users", label: "Users", hint: "The list of users in their area", roles: BOTH },
       { key: "page.quotas", label: "Mill Quotas", roles: BOTH },
+      { key: "page.shopquotas", label: "Shop Quotas", hint: "Daily bag limits per shop", roles: BOTH },
       { key: "page.advances", label: "Expected Advances", roles: BOTH },
       { key: "page.history", label: "View History", hint: "Deliveries and missed surveys", roles: ["dfc"] },
     ],
@@ -39,11 +40,11 @@ export const PERMISSION_GROUPS: PermGroup[] = [
     items: [
       { key: "panel.district", label: "District comparison chart", roles: ["supervisor"] },
       { key: "panel.zone", label: "Zone chart & coverage map", roles: BOTH },
-      { key: "panel.surveyor", label: "Surveyor ranking", roles: BOTH },
+      { key: "panel.surveyor", label: "Surveyor ranking", hint: "Its own Surveyors tab", roles: BOTH },
       { key: "panel.bags", label: "Bag size breakdown", roles: BOTH },
       { key: "panel.mills", label: "Mill flour chart", roles: BOTH },
-      { key: "panel.ledger", label: "All Deliveries report", roles: ["supervisor"] },
-      { key: "panel.missed", label: "Missed Surveys report", roles: ["supervisor"] },
+      { key: "panel.ledger", label: "All Deliveries report", hint: "In the Reports tab", roles: ["supervisor"] },
+      { key: "panel.missed", label: "Missed Surveys report", hint: "In the Reports tab", roles: ["supervisor"] },
     ],
   },
   {
@@ -62,6 +63,7 @@ export const PERMISSION_GROUPS: PermGroup[] = [
       },
       { key: "users.export", label: "Export users to CSV", roles: BOTH },
       { key: "quotas.edit", label: "Set mill quotas", roles: ["dfc"] },
+      { key: "shopquotas.edit", label: "Set shop quotas & special shops", roles: ["dfc"] },
       { key: "advances.import", label: "Upload & manually add expected advances", roles: ["dfc"] },
       { key: "advances.edit", label: "Edit advance lines & change supply date", roles: ["supervisor"] },
       { key: "disputes.manage", label: "Raise & resolve disputes", roles: BOTH },
@@ -71,30 +73,38 @@ export const PERMISSION_GROUPS: PermGroup[] = [
 ];
 
 /**
- * The menu for each role, with the permission that controls each link. Home
- * carries no permission so nobody can be locked out of their own dashboard.
+ * The menu for each role, with the permission that controls each link (a list
+ * means "any of these"). Home carries no permission so nobody can be locked
+ * out of their own dashboard.
  */
-export const NAV_LINKS: Record<PermRole, { href: string; label: string; perm?: string }[]> = {
+export type NavLink = { href: string; label: string; perm?: string | string[] };
+
+export const NAV_LINKS: Record<PermRole, NavLink[]> = {
   dfc: [
     { href: "/dfc", label: "Home" },
     { href: "/dfc/users", label: "Manage Users", perm: "page.users" },
     { href: "/dfc/attention", label: "Needs Attention", perm: "page.users" },
+    { href: "/dfc/surveyors", label: "Surveyors", perm: "panel.surveyor" },
     { href: "/dfc/quotas", label: "Mill Quotas", perm: "page.quotas" },
+    { href: "/dfc/shop-quotas", label: "Shop Quotas", perm: "page.shopquotas" },
     { href: "/dfc/advances", label: "Expected Advances", perm: "page.advances" },
     { href: "/dfc/history", label: "View History", perm: "page.history" },
   ],
   supervisor: [
     { href: "/supervisor", label: "Overview" },
+    { href: "/supervisor/surveyors", label: "Surveyors", perm: "panel.surveyor" },
+    { href: "/supervisor/reports", label: "Reports", perm: ["panel.ledger", "panel.missed"] },
     { href: "/supervisor/quotas", label: "Mill Quotas", perm: "page.quotas" },
+    { href: "/supervisor/shop-quotas", label: "Shop Quotas", perm: "page.shopquotas" },
     { href: "/supervisor/advances", label: "Expected Advances", perm: "page.advances" },
     { href: "/supervisor/users", label: "Users", perm: "page.users" },
   ],
 };
 
 /** Derived from the menu, so a blocked link and a blocked address agree. */
-export const ROUTE_PERMS: { prefix: string; key: string }[] = Object.values(NAV_LINKS)
+export const ROUTE_PERMS: { prefix: string; key: string | string[] }[] = Object.values(NAV_LINKS)
   .flat()
-  .filter((l): l is { href: string; label: string; perm: string } => !!l.perm)
+  .filter((l): l is NavLink & { perm: string | string[] } => !!l.perm)
   .map((l) => ({ prefix: l.href, key: l.perm }));
 
 /** Every key a role can be granted, in board order. */
@@ -133,4 +143,12 @@ export function can(
   if (profile.role !== "dfc" && profile.role !== "supervisor") return true;
   if (profile.permissions == null) return true;
   return profile.permissions.includes(key);
+}
+
+/** Holds at least one of the keys (a single key behaves like `can`). */
+export function canAny(
+  profile: { role?: string | null; permissions?: string[] | null } | null | undefined,
+  keys: string | string[],
+): boolean {
+  return (Array.isArray(keys) ? keys : [keys]).some((k) => can(profile, k));
 }

@@ -394,22 +394,7 @@ export function Analytics({
   /** Shop-coverage line drawn under each zone on the zone charts. */
   zoneSub?: (zone: string) => ReactNode;
 }) {
-  const supabase = useMemo(() => createClient(), []);
-  const [stats, setStats] = useState<SurveyorStat[] | null>(null);
   const [drill, setDrill] = useState<string | null>(null);
-  const [openSurveyor, setOpenSurveyor] = useState<SurveyorStat | null>(null);
-
-  // Surveyor ranking follows the same date window as the charts.
-  const loadStats = useCallback(async () => {
-    setStats(null);
-    const { data } = await supabase.rpc("get_surveyor_stats", {
-      p_from: from || null,
-      p_to: to || null,
-    });
-    setStats((data as SurveyorStat[]) ?? []);
-  }, [supabase, from, to]);
-
-  useEffect(() => { loadStats(); }, [loadStats]);
 
   const byDistrict = aggregate(lines, (l) => l.issue_district);
   const byZone = aggregate(lines, (l) => l.shop_zone);
@@ -467,17 +452,41 @@ export function Analytics({
         </RevealCard>
       )}
 
-      {show.includes("surveyor") && (
-        <RevealCard delay={200}>
-          <div className="mb-4 flex items-center gap-2">
-            <span className="text-lg">🏆</span>
-            <h3 className="font-semibold text-gray-900">Surveyor Ranking</h3>
-            <span className="ml-auto text-xs text-gray-400">click for details</span>
-          </div>
-          {stats === null ? <Spinner /> : <SurveyorBars stats={stats} onOpen={setOpenSurveyor} />}
-        </RevealCard>
-      )}
+      {show.includes("surveyor") && <SurveyorRanking from={from} to={to} />}
+    </div>
+  );
+}
 
+/**
+ * Surveyor ranking with its per-surveyor details popup. Lives on its own
+ * Surveyors tab; it only needs the date window, not the dashboard's data.
+ */
+export function SurveyorRanking({ from, to }: { from: string; to: string }) {
+  const supabase = useMemo(() => createClient(), []);
+  const [stats, setStats] = useState<SurveyorStat[] | null>(null);
+  const [openSurveyor, setOpenSurveyor] = useState<SurveyorStat | null>(null);
+
+  const loadStats = useCallback(async () => {
+    setStats(null);
+    const { data } = await supabase.rpc("get_surveyor_stats", {
+      p_from: from || null,
+      p_to: to || null,
+    });
+    setStats((data as SurveyorStat[]) ?? []);
+  }, [supabase, from, to]);
+
+  useEffect(() => { loadStats(); }, [loadStats]);
+
+  return (
+    <>
+      <RevealCard delay={40}>
+        <div className="mb-4 flex items-center gap-2">
+          <span className="text-lg">🏆</span>
+          <h3 className="font-semibold text-gray-900">Surveyor Ranking</h3>
+          <span className="ml-auto text-xs text-gray-400">click a surveyor for their surveys</span>
+        </div>
+        {stats === null ? <Spinner /> : <SurveyorBars stats={stats} onOpen={setOpenSurveyor} />}
+      </RevealCard>
       {openSurveyor && (
         <SurveyorDetail
           stat={openSurveyor}
@@ -486,7 +495,7 @@ export function Analytics({
           onClose={() => setOpenSurveyor(null)}
         />
       )}
-    </div>
+    </>
   );
 }
 

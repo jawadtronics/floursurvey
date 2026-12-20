@@ -24,6 +24,15 @@ import {
 } from "@/lib/filters";
 import type { AdvanceRow, EffectiveLine, SurveyRow } from "@/lib/types";
 
+/** Last dashboard data, so moving between tabs doesn't wait for a reload. */
+let dashCache: {
+  uid: string;
+  lines: EffectiveLine[];
+  surveys: SurveyRow[];
+  advances: AdvanceRow[];
+  shops: ZoneShop[];
+} | null = null;
+
 /**
  * Dashboard shell. It fetches each dataset once, owns the ONE filter bar, and
  * hands the already-filtered rows to every chart. Because the charts never
@@ -51,7 +60,19 @@ export function Dashboard({
   const [mapZone, setMapZone] = useState<string | null>(null);
 
   useEffect(() => {
+    let live = true;
     (async () => {
+      // Show the last copy at once when coming back to this page, then
+      // refresh it in the background. Keyed by user so a different sign-in
+      // in the same tab never sees someone else's numbers.
+      const { data: sess } = await supabase.auth.getSession();
+      const uid = sess.session?.user.id ?? "";
+      if (dashCache && dashCache.uid === uid && live) {
+        setLines(dashCache.lines);
+        setSurveys(dashCache.surveys);
+        setAdvances(dashCache.advances);
+        setShops(dashCache.shops);
+      }
       // fetchAll pages past PostgREST's 1000-row cap; a plain select() here
       // silently truncated the data and made the charts disagree.
       const [a, b, c, d] = await Promise.all([
@@ -67,15 +88,15 @@ export function Dashboard({
           "id, full_name, shop_name, zone, district, address, phone, latitude, longitude, role, is_active"
         ),
       ]);
+      const activeShops = d.filter((u) => u.role === "shopkeeper" && u.is_active);
+      dashCache = { uid, lines: a, surveys: b, advances: c, shops: activeShops };
+      if (!live) return;
       setLines(a);
       setSurveys(b);
       setAdvances(c);
-      setShops(
-        d.filter(
-          (u) => u.role === "shopkeeper" && u.is_active
-        )
-      );
+      setShops(activeShops);
     })();
+    return () => { live = false; };
   }, [supabase]);
 
   if (!lines) return <Spinner label="Building analytics…" />;
