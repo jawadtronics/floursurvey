@@ -128,6 +128,7 @@ export interface PendingShop {
   /** The day flour is expected — surveys are allotted from expected advances. */
   supply_date: string;
   shop_phone?: string | null;
+  shop_address?: string | null;
   /** Each mill sending flour here today, with the bags it expects to deliver. */
   mills?: { mill_name: string; bags_10: number; bags_15: number; bags_20: number }[] | null;
 }

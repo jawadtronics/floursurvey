@@ -131,6 +131,9 @@ export default function SurveyPendingPage() {
                   {s.shop_name ?? "—"}
                 </div>
                 <div className="text-sm text-gray-600">{s.shopkeeper_name}</div>
+                {s.shop_address && (
+                  <div className="text-sm text-gray-600">📍 {s.shop_address}</div>
+                )}
                 {s.shop_phone && (
                   <a href={`tel:${s.shop_phone}`} className="text-sm font-medium text-blue-700 underline">
                     📞 {s.shop_phone}
@@ -249,6 +252,9 @@ function SurveyForm({
 
   return (
     <Modal open={!!shop} onClose={onClose} title={`Survey — ${shop.shop_name ?? ""}`}>
+      {shop.shop_address && (
+        <p className="mb-1 text-sm text-gray-700">📍 {shop.shop_address}</p>
+      )}
       {shop.shop_phone && (
         <p className="mb-2 text-sm">
           Shop phone:{" "}
