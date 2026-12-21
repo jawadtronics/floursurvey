@@ -131,6 +131,11 @@ export default function SurveyPendingPage() {
                   {s.shop_name ?? "—"}
                 </div>
                 <div className="text-sm text-gray-600">{s.shopkeeper_name}</div>
+                {s.shop_phone && (
+                  <a href={`tel:${s.shop_phone}`} className="text-sm font-medium text-blue-700 underline">
+                    📞 {s.shop_phone}
+                  </a>
+                )}
                 <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
                   <span className="rounded bg-gray-100 px-2 py-0.5">{s.zone}</span>
                   <span className="rounded bg-emerald-100 px-2 py-0.5 text-emerald-700">
@@ -244,6 +249,14 @@ function SurveyForm({
 
   return (
     <Modal open={!!shop} onClose={onClose} title={`Survey — ${shop.shop_name ?? ""}`}>
+      {shop.shop_phone && (
+        <p className="mb-2 text-sm">
+          Shop phone:{" "}
+          <a href={`tel:${shop.shop_phone}`} className="font-medium text-blue-700 underline">
+            📞 {shop.shop_phone}
+          </a>
+        </p>
+      )}
       <p className="mb-4 text-sm text-gray-500">
         Ask the shopkeeper how many bags of each size are on hand and enter their
         answer — record what they tell you, even if it differs from what was expected.
