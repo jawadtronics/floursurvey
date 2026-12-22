@@ -415,7 +415,9 @@ function AddShopkeeperModal({
               <div className="space-y-4">
                 <div className="rounded-lg bg-emerald-50 px-4 py-3 text-sm">
                   <div className="font-semibold text-emerald-800">{chosen.shopkeeper_name}</div>
-                  <div className="text-emerald-700">{chosen.shop_name}</div>
+                  <div className="text-emerald-700">🏪 {chosen.shop_name || "—"}</div>
+                  <div className="text-emerald-700">📍 {chosen.shop_address || "No address on record"}</div>
+                  <div className="text-emerald-700">📞 {chosen.phone} · Zone: {chosen.zone ?? "—"}</div>
                   <div className="mt-1 text-xs text-emerald-700">
                     Expected: {chosen.bags_10}/{chosen.bags_15}/{chosen.bags_20} ({chosen.total_bags} bags)
                     {chosen.issued_bags > 0 && ` · already issued ${chosen.issued_bags}`}

@@ -130,7 +130,7 @@ export interface PendingShop {
   shop_phone?: string | null;
   shop_address?: string | null;
   /** Each mill sending flour here today, with the bags it expects to deliver. */
-  mills?: { mill_name: string; bags_10: number; bags_15: number; bags_20: number }[] | null;
+  mills?: { mill_id: string; mill_name: string; bags_10: number; bags_15: number; bags_20: number }[] | null;
 }
 
 export interface ReconRow {
@@ -159,7 +159,19 @@ export interface ReconRow {
   abs_expected_variance_bags: number | null;
 }
 
+/** Bags a survey recorded from one mill, beside what that mill had declared. */
+export interface SurveyMillBags {
+  mill_id: string;
+  mill_name: string;
+  bags_10: number; bags_15: number; bags_20: number;
+  expected_10: number; expected_15: number; expected_20: number;
+}
+
 export interface SurveyRow {
+  /** Null on surveys recorded before bags were entered per mill. */
+  mill_breakdown?: SurveyMillBags[] | null;
+  shop_phone?: string | null;
+  shop_address?: string | null;
   id: string;
   created_at: string;
   zone: string;

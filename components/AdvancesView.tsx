@@ -253,10 +253,10 @@ export function AdvancesView({
       return;
     }
     downloadCsv("expected_advances.csv", [
-      ["Supply date", "Mill", "District", "Shopkeeper", "Shop", "Latitude", "Longitude", "Zone", "Phone",
+      ["Supply date", "Mill", "District", "Shop Name", "Shop Address", "Latitude", "Longitude", "Zone", "Phone",
        "Exp 10", "Exp 15", "Exp 20", "Issued 10", "Issued 15", "Issued 20", "Var 10", "Var 15", "Var 20"],
       ...filtered.map((r) => [
-        r.supply_date, r.mill_name, r.district, r.shopkeeper_name, r.shop_name,
+        r.supply_date, r.mill_name, r.district, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "",
         r.shop_latitude, r.shop_longitude, r.zone, r.phone,
         r.bags_10, r.bags_15, r.bags_20,
         r.issued_10, r.issued_15, r.issued_20,

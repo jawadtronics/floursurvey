@@ -91,9 +91,9 @@ export function BagBreakdown({
       ]);
     } else {
       downloadCsv(`expected_${size}kg.csv`, [
-        ["Supply date", "Mill", "District", "Zone", "Shopkeeper", "Shop", "Latitude", "Longitude", `${size}kg bags expected`],
+        ["Supply date", "Mill", "District", "Zone", "Shop Name", "Shop Address", "Latitude", "Longitude", `${size}kg bags expected`],
         ...dAdvance.map((a) => [
-          a.supply_date, a.mill_name, a.district, a.zone, a.shopkeeper_name, a.shop_name,
+          a.supply_date, a.mill_name, a.district, a.zone, a.shop_name?.trim() || a.shopkeeper_name, a.shop_address ?? "",
           a.shop_latitude, a.shop_longitude, expectedOf(a, size),
         ]),
       ]);

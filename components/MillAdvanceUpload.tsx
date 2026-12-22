@@ -13,6 +13,9 @@ export interface ShopLookup {
   shopkeeper_id?: string;
   shopkeeper_name?: string;
   shop_name?: string;
+  shop_address?: string | null;
+  shop_phone?: string | null;
+  zone?: string | null;
   special?: boolean;
   left10?: number | null;
   left15?: number | null;

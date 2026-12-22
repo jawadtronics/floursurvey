@@ -15,6 +15,7 @@ import {
 import { Modal } from "@/components/Modal";
 import { CountUp, RevealCard } from "@/components/charts";
 import { GroupedBarChart, type BarGroup } from "@/components/BarChart";
+import { MillBags } from "@/components/MillBags";
 import { downloadCsv, fmtDateTime } from "@/lib/format";
 import type { EffectiveLine, SurveyRow, SurveyorShop, SurveyorStat } from "@/lib/types";
 
@@ -366,7 +367,7 @@ function ShopSurveys({
               <td className="py-1.5 pr-3 text-right">{r.declared_bags_10}</td>
               <td className="py-1.5 pr-3 text-right">{r.declared_bags_15}</td>
               <td className="py-1.5 pr-3 text-right">{r.declared_bags_20}</td>
-              <td className="py-1.5 pr-3 text-right font-semibold">{r.declared_total_bags}</td>
+              <td className="py-1.5 pr-3 text-right font-semibold">{r.declared_total_bags}<MillBags mills={r.mill_breakdown} /></td>
               <td className="py-1.5 pr-3">
                 <PhotoThumb url={r.survey_photo_url} lat={r.survey_photo_lat} lng={r.survey_photo_lng} />
               </td>

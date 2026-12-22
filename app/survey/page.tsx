@@ -16,6 +16,7 @@ import {
 import { Modal } from "@/components/Modal";
 import { MapView, type MapPin } from "@/components/MapView";
 import { PhotoCapture, type Photo } from "@/components/PhotoCapture";
+import { matchesShop } from "@/lib/shopSearch";
 import type { PendingShop } from "@/lib/types";
 
 /**
@@ -38,6 +39,7 @@ export default function SurveyPendingPage() {
   const [shops, setShops] = useState<PendingShop[]>([]);
   const [view, setView] = useState<"list" | "map">("list");
   const [active, setActive] = useState<PendingShop | null>(null);
+  const [q, setQ] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
   const [open, setOpen] = useState(windowOpen());
 
@@ -58,7 +60,14 @@ export default function SurveyPendingPage() {
     return () => clearInterval(t);
   }, [load]);
 
-  const pins: MapPin[] = shops
+  const shown = shops.filter((s) => matchesShop(s, q));
+  // Follow the live list while a form is open, so a mill added meanwhile gets
+  // its own row without losing what was already typed.
+  const activeShop = active
+    ? shops.find((s) => s.shopkeeper_id === active.shopkeeper_id) ?? active
+    : null;
+
+  const pins: MapPin[] = shown
     .filter((s) => s.latitude != null && s.longitude != null)
     .map((s) => ({
       id: s.shopkeeper_id,
@@ -96,6 +105,19 @@ export default function SurveyPendingPage() {
         </div>
       </PageHeader>
 
+      <div className="mb-4">
+        <Input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="🔍 Search by shop name, address or mobile number"
+          aria-label="Search shops"
+        />
+        {q.trim() && !loading && (
+          <p className="mt-1 text-xs text-gray-500">{shown.length} of {shops.length} shops</p>
+        )}
+      </div>
+
       {!open && (
         <div className="mb-4">
           <Alert tone="info">
@@ -118,13 +140,15 @@ export default function SurveyPendingPage() {
             ? "No shops are waiting for a survey right now. Shops appear here when a mill commits flour to them for today."
             : "Surveying is open between 8am and 8pm. Today's shops will appear here at 8am."}
         </EmptyState>
+      ) : shown.length === 0 ? (
+        <EmptyState>No shop matches your search.</EmptyState>
       ) : view === "map" ? (
         <Card className="p-3">
           <MapView pins={pins} height="h-[60vh]" />
         </Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {shops.map((s) => (
+          {shown.map((s) => (
             <Card key={s.shopkeeper_id} className="flex flex-col p-4">
               <div className="flex-1">
                 <div className="font-semibold text-gray-900">
@@ -184,7 +208,9 @@ export default function SurveyPendingPage() {
       )}
 
       <SurveyForm
-        shop={active}
+        key={active?.shopkeeper_id ?? "none"}
+        shop={activeShop}
+        onStale={load}
         onClose={() => setActive(null)}
         onDone={(name) => {
           setActive(null);
@@ -196,55 +222,64 @@ export default function SurveyPendingPage() {
   );
 }
 
+interface MillInput { b10: string; b15: string; b20: string }
+
 function SurveyForm({
   shop,
   onClose,
   onDone,
+  onStale,
 }: {
   shop: PendingShop | null;
   onClose: () => void;
   onDone: (name: string) => void;
+  /** The server refused: refetch, in case the shop's mills changed. */
+  onStale: () => void;
 }) {
   const supabase = useMemo(() => createClient(), []);
-  const [b10, setB10] = useState("");
-  const [b15, setB15] = useState("");
-  const [b20, setB20] = useState("");
+  // Bags typed per mill, keyed by mill id. The parent remounts this per shop.
+  const [bags, setBags] = useState<Record<string, MillInput>>({});
   const [notes, setNotes] = useState("");
   const [photo, setPhoto] = useState<Photo | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    setB10("");
-    setB15("");
-    setB20("");
-    setNotes("");
-    setPhoto(null);
-    setConfirm(false);
-    setErr(null);
-  }, [shop]);
-
   if (!shop) return null;
-  const total = (Number(b10) || 0) + (Number(b15) || 0) + (Number(b20) || 0);
+  const mills = shop.mills ?? [];
+  const rows = mills.map((m) => {
+    const v = bags[m.mill_id];
+    return {
+      mill_id: m.mill_id,
+      bags_10: Number(v?.b10) || 0,
+      bags_15: Number(v?.b15) || 0,
+      bags_20: Number(v?.b20) || 0,
+    };
+  });
+  const sum = (k: "bags_10" | "bags_15" | "bags_20") => rows.reduce((a, r) => a + r[k], 0);
+  const total = sum("bags_10") + sum("bags_15") + sum("bags_20");
+  const set = (id: string, k: keyof MillInput, v: string) =>
+    setBags((p) => ({ ...p, [id]: { ...(p[id] ?? { b10: "", b15: "", b20: "" }), [k]: v } }));
 
   async function submit() {
     setSaving(true);
     setErr(null);
     const { error } = await supabase.rpc("submit_survey", {
       p_shopkeeper: shop!.shopkeeper_id,
-      p_b10: Number(b10) || 0,
-      p_b15: Number(b15) || 0,
-      p_b20: Number(b20) || 0,
+      p_b10: sum("bags_10"),
+      p_b15: sum("bags_15"),
+      p_b20: sum("bags_20"),
       p_notes: notes || null,
       p_photo_url: photo?.url ?? null,
       p_photo_lat: photo?.lat ?? null,
       p_photo_lng: photo?.lng ?? null,
+      p_mills: rows,
     });
     setSaving(false);
     if (error) {
       setErr(error.message);
       setConfirm(false);
+      onStale();
       return;
     }
     onDone(shop!.shop_name ?? shop!.shopkeeper_name);
@@ -267,16 +302,28 @@ function SurveyForm({
         Ask the shopkeeper how many bags of each size are on hand and enter their
         answer — record what they tell you, even if it differs from what was expected.
       </p>
-      <div className="grid grid-cols-3 gap-3">
-        <Field label="10 kg bags">
-          <Input type="number" min={0} value={b10} onChange={(e) => setB10(e.target.value)} />
-        </Field>
-        <Field label="15 kg bags">
-          <Input type="number" min={0} value={b15} onChange={(e) => setB15(e.target.value)} />
-        </Field>
-        <Field label="20 kg bags">
-          <Input type="number" min={0} value={b20} onChange={(e) => setB20(e.target.value)} />
-        </Field>
+      {mills.length > 1 && (
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {mills.length} mills supply this shop today. Enter the bags from each mill separately.
+        </p>
+      )}
+      <div className="space-y-3">
+        {mills.map((m) => (
+          <div key={m.mill_id} className="rounded-lg border border-gray-200 p-3">
+            <div className="mb-2 text-sm font-semibold text-gray-900">🏭 {m.mill_name}</div>
+            <div className="grid grid-cols-3 gap-3">
+              <Field label="10 kg bags">
+                <Input type="number" min={0} value={bags[m.mill_id]?.b10 ?? ""} onChange={(e) => set(m.mill_id, "b10", e.target.value)} />
+              </Field>
+              <Field label="15 kg bags">
+                <Input type="number" min={0} value={bags[m.mill_id]?.b15 ?? ""} onChange={(e) => set(m.mill_id, "b15", e.target.value)} />
+              </Field>
+              <Field label="20 kg bags">
+                <Input type="number" min={0} value={bags[m.mill_id]?.b20 ?? ""} onChange={(e) => set(m.mill_id, "b20", e.target.value)} />
+              </Field>
+            </div>
+          </div>
+        ))}
       </div>
       <div className="mt-3">
         <Field label="Notes" hint="Optional">

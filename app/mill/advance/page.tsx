@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/fetchAll";
 import {
@@ -18,6 +18,7 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
+import { isFullPhone } from "@/lib/shopSearch";
 import { fmtDate } from "@/lib/format";
 import type { AdvanceRow } from "@/lib/types";
 import {
@@ -266,18 +267,25 @@ function AddShopkeeperModal({
   const [b20, setB20] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
+  // Only the newest lookup may fill the form: a slow reply for an earlier
+  // number must never show the wrong shop.
+  const lookupId = useRef(0);
+
   function reset() {
+    lookupId.current++; setVerifying(false);
     setPhone(""); setFound(null); setNotFound(false);
     setB10(""); setB15(""); setB20(""); setErr(null);
   }
 
-  async function verify() {
+  async function verify(number: string) {
+    const id = ++lookupId.current;
     setErr(null); setNotFound(false); setFound(null); setVerifying(true);
     // Also returns the shop's daily quota still open for this date.
     const { data, error } = await supabase.rpc("mill_lookup_shops", {
       p_date: supplyDate,
-      p_phones: [phone.trim()],
+      p_phones: [number.trim()],
     });
+    if (id !== lookupId.current) return;
     setVerifying(false);
     if (error) { setErr(error.message); return; }
     const hit = (data as ShopLookup[] | null)?.[0];
@@ -312,12 +320,19 @@ function AddShopkeeperModal({
             <Field label="Cell number" required>
               <Input
                 value={phone}
-                onChange={(e) => { setPhone(e.target.value); setFound(null); setNotFound(false); }}
+                inputMode="tel"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  lookupId.current++; // drop any lookup still running for the old number
+                  setPhone(v); setFound(null); setNotFound(false); setErr(null); setVerifying(false);
+                  // A complete number brings up the shop on its own.
+                  if (isFullPhone(v)) verify(v);
+                }}
                 placeholder="03002220011"
               />
             </Field>
           </div>
-          <Button onClick={verify} disabled={verifying || phone.trim().length < 6}>
+          <Button onClick={() => verify(phone)} disabled={verifying || phone.trim().length < 6}>
             {verifying ? "Verifying…" : "Verify"}
           </Button>
         </div>
@@ -333,7 +348,9 @@ function AddShopkeeperModal({
           <div className="space-y-4">
             <div className="rounded-lg bg-emerald-50 px-4 py-3 text-sm">
               <div className="font-semibold text-emerald-800">{found.shopkeeper_name}</div>
-              <div className="text-emerald-700">{found.shop_name}</div>
+              <div className="text-emerald-700">🏪 {found.shop_name || "—"}</div>
+              <div className="text-emerald-700">📍 {found.shop_address || "No address on record"}</div>
+              <div className="text-emerald-700">📞 {found.shop_phone ?? phone} · Zone: {found.zone ?? "—"}</div>
             </div>
             {quotaText(found) ? (
               <div className="rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-900">

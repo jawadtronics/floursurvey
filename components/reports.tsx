@@ -22,6 +22,7 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
+import { MillBags, millBagsText } from "@/components/MillBags";
 import { downloadCsv, fmtDate, fmtDateTime } from "@/lib/format";
 import {
   isSeriousVariance,
@@ -543,8 +544,8 @@ export function SurveysReport() {
 
   function exportCsv() {
     downloadCsv("surveys.csv", [
-      ["Date", "Shop", "Shopkeeper", "Zone", "Surveyor", "10kg", "15kg", "20kg", "Total", "Notes"],
-      ...filtered.map((r) => [fmtDateTime(r.created_at), r.shop_name, r.shopkeeper_name, r.zone, r.survey_person_name, r.declared_bags_10, r.declared_bags_15, r.declared_bags_20, r.declared_total_bags, r.notes]),
+      ["Date", "Shop", "Shopkeeper", "Zone", "Surveyor", "10kg", "15kg", "20kg", "Total", "Notes", "Bags by mill"],
+      ...filtered.map((r) => [fmtDateTime(r.created_at), r.shop_name, r.shopkeeper_name, r.zone, r.survey_person_name, r.declared_bags_10, r.declared_bags_15, r.declared_bags_20, r.declared_total_bags, r.notes, millBagsText(r.mill_breakdown)]),
     ]);
   }
 
@@ -578,7 +579,7 @@ export function SurveysReport() {
                   <Td className="font-medium">{r.shop_name}<span className="block text-xs"><ShopLink name={r.shopkeeper_name} lat={r.shop_latitude} lng={r.shop_longitude} /></span></Td>
                   <Td>{r.zone}</Td>
                   <Td>{r.survey_person_name ?? "—"} {r.source === "dfc" && <Badge color="blue">DFC entry</Badge>}</Td>
-                  <Td className="text-right font-semibold">{r.declared_total_bags}</Td>
+                  <Td className="text-right font-semibold">{r.declared_total_bags}<MillBags mills={r.mill_breakdown} /></Td>
                   <Td className="max-w-xs whitespace-normal text-gray-500">{r.notes ?? "—"}</Td>
                   <Td><PhotoThumb url={r.survey_photo_url} lat={r.survey_photo_lat} lng={r.survey_photo_lng} /></Td>
                 </tr>
