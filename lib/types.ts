@@ -270,6 +270,8 @@ export interface AdvanceRow {
   district: string | null;
   flour_mill_id: string;
   mill_name: string;
+  /** The mill representative's number. Null for visitors. */
+  mill_phone?: string | null;
   shopkeeper_id: string;
   shopkeeper_name: string;
   shop_name: string | null;

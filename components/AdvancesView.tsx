@@ -253,14 +253,14 @@ export function AdvancesView({
       return;
     }
     downloadCsv("expected_advances.csv", [
-      ["Supply date", "Mill", "District", "Shop Name", "Shop Address", "Latitude", "Longitude", "Zone", "Phone",
-       "Exp 10", "Exp 15", "Exp 20", "Issued 10", "Issued 15", "Issued 20", "Var 10", "Var 15", "Var 20"],
+      ["Shop Name", "Shop Address", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
+       "Flour Mill Name", "Flour Mill Representative Cell Number",
+       "Quantity of 10 KG Bags", "Quantity of 15 KG Bags", "Quantity of 20 KG Bags"],
       ...filtered.map((r) => [
-        r.supply_date, r.mill_name, r.district, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "",
-        r.shop_latitude, r.shop_longitude, r.zone, r.phone,
+        r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.phone,
+        r.shop_longitude, r.shop_latitude,
+        r.mill_name, r.mill_phone ?? "",
         r.bags_10, r.bags_15, r.bags_20,
-        r.issued_10, r.issued_15, r.issued_20,
-        r.var_10, r.var_15, r.var_20,
       ]),
     ]);
   }
