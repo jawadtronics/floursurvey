@@ -253,11 +253,11 @@ export function AdvancesView({
       return;
     }
     downloadCsv("expected_advances.csv", [
-      ["Shop Name", "Shop Address", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
+      ["Shopkeeper Name", "Shop Name", "Shop Address", "Zone", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
        "Flour Mill Name", "Flour Mill Representative Cell Number",
        "Quantity of 10 KG Bags", "Quantity of 15 KG Bags", "Quantity of 20 KG Bags"],
       ...filtered.map((r) => [
-        r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.phone,
+        r.shopkeeper_name, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.zone, r.phone,
         r.shop_longitude, r.shop_latitude,
         r.mill_name, r.mill_phone ?? "",
         r.bags_10, r.bags_15, r.bags_20,
