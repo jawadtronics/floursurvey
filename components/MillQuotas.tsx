@@ -155,7 +155,8 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
       const { error } = await supabase.rpc("dfc_upsert_quota", {
         p_mill_id: id,
         p_date: date,
-        p_regular: reg ?? 0,
+        // Blank regular = keep the one already in force, don't reset it to 0.
+        p_regular: reg,
         p_pending: grd ?? 0,
         p_kpk: kpk ?? 0,
       });
@@ -321,7 +322,12 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
                       <span className="block text-xs text-gray-400">{q.district}</span>
                       {!q.has_quota && <span className="ml-0 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">no quota set</span>}
                     </Td>
-                    <Td className="text-right">{q.regular_quota} MT</Td>
+                    <Td className="text-right">
+                      {q.regular_quota} MT
+                      {q.regular_quota > 0 && q.regular_set_on && q.regular_set_on < date && (
+                        <span className="block whitespace-nowrap text-xs text-gray-400">since {q.regular_set_on}</span>
+                      )}
+                    </Td>
                     <Td className="text-right">{q.pending_quota} MT</Td>
                     <Td className="text-right">{q.kpk_quota} MT</Td>
                     <Td className="text-right font-semibold">{totalMt.toLocaleString()}</Td>
@@ -423,6 +429,8 @@ function QuotaDialog({
     <Modal open onClose={onClose} title={`Quota — ${quota.mill_name}`}>
       <p className="mb-3 text-sm text-gray-500">
         Setting the quota for <strong>{date}</strong>. Values are in metric tonnes.
+        The <strong>regular</strong> quota stays the same every day from this date until you change
+        it. Grinding and KPK are for this date only.
       </p>
       <div className="grid grid-cols-3 gap-3">
         <Field label="Regular (MT)">

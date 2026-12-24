@@ -308,6 +308,8 @@ export interface MillQuota {
   /** Shops and bags on the mill's expected advance for the date (0 = none uploaded). */
   adv_shops: number;
   adv_bags: number;
+  /** Date the regular quota in force was set; earlier than target_date when carried forward. */
+  regular_set_on: string | null;
 }
 
 // Variance flagging (Q14): serious if > 5 bags OR > 10% of received.

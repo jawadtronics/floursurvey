@@ -406,7 +406,7 @@ export function Analytics({
   const showDistrict = show.includes("district");
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className={cn("grid gap-4 [&>*]:min-w-0", (showDistrict || show.includes("surveyor")) && "lg:grid-cols-2")}>
       {showDistrict && (
         <RevealCard delay={40}>
           <ChartHead icon="🗺️" title="By District" />
@@ -422,7 +422,7 @@ export function Analytics({
       )}
 
       {showDistrict && (
-        <RevealCard delay={120}>
+        <RevealCard delay={120} className={drill ? "lg:col-span-2" : undefined}>
           <ChartHead icon="📍" title={drill ? `Zones in ${drill}` : "Zones"} />
           {drill ? (
             <GroupedBarChart

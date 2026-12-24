@@ -156,7 +156,7 @@ export function Dashboard({
           setMapZone(zone);
         }}
         title={`Show the ${all.length} shop${all.length === 1 ? "" : "s"} in ${zone} on a map`}
-        className="mt-0.5 block w-full truncate text-[11px] font-medium text-emerald-700 hover:underline"
+        className="mt-0.5 block w-full text-[11px] leading-tight font-medium text-emerald-700 hover:underline"
       >
         {committed} / {all.length} shops 🗺
       </button>

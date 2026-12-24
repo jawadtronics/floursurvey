@@ -14,6 +14,12 @@ export interface BarGroup {
   values: Record<string, number>;
 }
 
+/** Pixels between bars in a group, and between groups. */
+const BAR_GAP = 6;
+const GROUP_GAP = 24;
+/** Room above the plot for the number (and tooltip) over the tallest bar. */
+const HEADROOM = 28;
+
 /** "Nice" axis ticks from 0 to >= max, always with one step of headroom
  *  so the value label printed above the tallest bar is never clipped. */
 export function ticks(max: number, count = 4): number[] {
@@ -76,15 +82,24 @@ export function GroupedBarChart({
   const tk = ticks(rawMax);
   const axisMax = tk[tk.length - 1] || 1;
 
+  // Every bar's column is as wide as the longest number printed above any bar,
+  // so neighbouring numbers never touch. When the groups no longer fit, the
+  // chart scrolls sideways inside its card instead of squeezing them.
+  const digits = Math.max(1, ...groups.flatMap((g) => series.map((s) => (g.values[s.key] ?? 0).toLocaleString().length)));
+  const colWidth = Math.max(34, Math.ceil(digits * 6.8) + 10);
+  const groupWidth = Math.max(104, series.length * colWidth + (series.length - 1) * BAR_GAP);
+  const plotWidth = groups.length * groupWidth + (groups.length - 1) * GROUP_GAP + 16;
+  const axisWidth = Math.max(40, Math.max(...tk.map((t) => t.toLocaleString().length)) * 6 + 12);
+
   return (
     <div>
       <div className="flex">
         {/* Y axis */}
-        <div className="relative mr-1 shrink-0" style={{ width: 46, height }}>
+        <div className="relative mr-1 shrink-0" style={{ width: axisWidth, height, marginTop: HEADROOM }}>
           {tk.map((t) => (
             <div
               key={t}
-              className="absolute right-1 -translate-y-1/2 text-[10px] text-gray-400"
+              className="absolute right-1 translate-y-1/2 text-[11px] text-gray-400"
               style={{ bottom: `${(t / axisMax) * 100}%` }}
             >
               {t.toLocaleString()}
@@ -93,8 +108,9 @@ export function GroupedBarChart({
         </div>
 
         {/* plot */}
-        <div className="relative flex-1 overflow-x-auto">
-          <div className="relative" style={{ height }}>
+        <div className="relative min-w-0 flex-1 overflow-x-auto pb-1">
+          <div style={{ minWidth: plotWidth }}>
+          <div className="relative" style={{ height, marginTop: HEADROOM }}>
             {tk.map((t) => (
               <div
                 key={t}
@@ -102,7 +118,7 @@ export function GroupedBarChart({
                 style={{ bottom: `${(t / axisMax) * 100}%` }}
               />
             ))}
-            <div className="absolute inset-0 flex items-end gap-5 px-1">
+            <div className="absolute inset-0 flex items-end px-2" style={{ gap: GROUP_GAP }}>
               {groups.map((g, gi) => {
                 const isPicked = picked === g.name;
                 return (
@@ -110,10 +126,11 @@ export function GroupedBarChart({
                     key={g.name}
                     onClick={onPick ? () => onPick(g.name) : undefined}
                     className={cn(
-                      "flex h-full min-w-20 flex-1 items-end justify-center gap-1.5 rounded-t",
+                      "flex h-full flex-1 items-end justify-center rounded-t",
                       onPick && "cursor-pointer hover:bg-emerald-50/60",
                       isPicked && "bg-emerald-50"
                     )}
+                    style={{ minWidth: groupWidth, gap: BAR_GAP }}
                   >
                     {series.map((s, si) => {
                       const v = g.values[s.key] ?? 0;
@@ -128,6 +145,7 @@ export function GroupedBarChart({
                             "relative flex h-full flex-1 items-end justify-center",
                             onPickBar && "cursor-pointer"
                           )}
+                          style={{ minWidth: colWidth, maxWidth: colWidth * 1.6 }}
                           onMouseEnter={() => setHover({ g: g.name, s: s.label, v })}
                           onMouseLeave={() => setHover(null)}
                           onClick={
@@ -141,9 +159,9 @@ export function GroupedBarChart({
                         >
                           {v > 0 && (
                             <span
-                              className="pointer-events-none absolute z-[1] text-[9px] font-semibold leading-none text-gray-700 transition-all duration-700 ease-out"
+                              className="pointer-events-none absolute z-[1] whitespace-nowrap text-[11px] font-semibold leading-none text-gray-800 transition-all duration-700 ease-out"
                               style={{
-                                bottom: on ? `calc(${Math.max(2, h)}% + 3px)` : "3px",
+                                bottom: on ? `calc(${Math.max(2, h)}% + 5px)` : "5px",
                                 transitionDelay: `${gi * 80 + si * 50}ms`,
                               }}
                             >
@@ -152,7 +170,7 @@ export function GroupedBarChart({
                           )}
                           <div
                             className={cn(
-                              "w-full max-w-7 rounded-t transition-all duration-700 ease-out",
+                              "w-full max-w-9 rounded-t transition-all duration-700 ease-out",
                               barPicked && "ring-2 ring-gray-800 ring-offset-1"
                             )}
                             style={{
@@ -184,12 +202,13 @@ export function GroupedBarChart({
 
           {/* X axis */}
           <div className="mt-1 border-t border-gray-300" />
-          <div className="flex gap-5 px-1">
+          <div className="flex px-2" style={{ gap: GROUP_GAP }}>
             {groups.map((g) => (
-              <div key={g.name} className="min-w-20 flex-1 pt-1 text-center">
+              <div key={g.name} className="flex-1 pt-1.5 text-center" style={{ minWidth: groupWidth, width: groupWidth }}>
                 <span
+                  title={g.name}
                   className={cn(
-                    "block truncate text-xs",
+                    "block break-words text-xs leading-tight",
                     picked === g.name ? "font-semibold text-emerald-700" : "text-gray-600"
                   )}
                 >
@@ -201,6 +220,7 @@ export function GroupedBarChart({
           </div>
           <div className="mt-1 text-center text-[10px] font-medium uppercase tracking-wide text-gray-400">
             {xLabel}
+          </div>
           </div>
         </div>
       </div>
