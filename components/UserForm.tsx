@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import { MapPicker } from "@/components/MapPicker";
+import { useDivisions } from "@/lib/divisions";
 import { fmtDateTime } from "@/lib/format";
 import { ROLE_LABEL, zoneList, type Profile, type ProfileNote, type Role } from "@/lib/types";
 import { allPermissions, groupsFor, type PermRole } from "@/lib/permissions";
@@ -214,6 +215,10 @@ export function UserForm({
   const [lng, setLng] = useState<number | null>(editing?.longitude ?? null);
   const [canReactivate, setCanReactivate] = useState<boolean>(editing?.can_reactivate ?? false);
   const [supDistricts, setSupDistricts] = useState<string[]>(editing?.supervision_districts ?? []);
+  const divs = useDivisions();
+  const [supDivisions, setSupDivisions] = useState<string[]>(editing?.supervision_divisions ?? []);
+  // Set once a new account exists, so a retry never creates it twice.
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const [visitorAnyDate, setVisitorAnyDate] = useState<boolean>(editing?.visitor_any_date ?? false);
   // A null list in the database means "everything", so that is what the board
   // shows for any account created before the board existed.
@@ -298,8 +303,8 @@ export function UserForm({
       if (lat < 23.6 || lat > 37.1 || lng < 60.9 || lng > 77.8)
         return "Coordinates look outside Pakistan — check the pin.";
     }
-    if (isSupervisor && supDistricts.length === 0)
-      return "Select at least one supervision district.";
+    if (isSupervisor && supDistricts.length === 0 && supDivisions.length === 0)
+      return "Select at least one division or district for the supervisor.";
     if (isVisitor && visitorDistricts.length === 0)
       return "Select at least one district for the visitor.";
     return null;
@@ -335,6 +340,7 @@ export function UserForm({
     const surveyExtra = isSurvey ? { p_zones: zonesSel } : {};
     // Only DFCs and Supervisors carry a permission list.
     const permExtra = canSetPerms ? { p_permissions: perms } : {};
+    let savedId = editing?.id ?? createdId;
     if (isEdit) {
       const { error } = await supabase.rpc("admin_update_user", {
         p_id: editing!.id,
@@ -345,10 +351,9 @@ export function UserForm({
         ...surveyExtra,
         ...permExtra,
       });
-      setSaving(false);
-      if (error) { setErr(error.message); return; }
-    } else {
-      const { error } = await supabase.rpc("admin_create_user", {
+      if (error) { setSaving(false); setErr(error.message); return; }
+    } else if (!createdId) {
+      const { data, error } = await supabase.rpc("admin_create_user", {
         p_email: needsLogin ? email.trim().toLowerCase() : null,
         p_password: needsLogin ? password : null,
         p_full_name: fullName.trim(),
@@ -358,9 +363,23 @@ export function UserForm({
         ...surveyExtra,
         ...permExtra,
       });
-      setSaving(false);
-      if (error) { setErr(error.message); return; }
+      if (error) { setSaving(false); setErr(error.message); return; }
+      savedId = data as string;
+      setCreatedId(savedId);
     }
+    // Whole divisions are saved on their own, and only when they changed.
+    const before = editing?.supervision_divisions ?? [];
+    if (isSupervisor && canSetPerms && [...before].sort().join() !== [...supDivisions].sort().join()) {
+      const { error } = await supabase.rpc("admin_set_supervision_divisions", {
+        p_id: savedId, p_divisions: supDivisions,
+      });
+      if (error) {
+        setSaving(false);
+        setErr(`The account was saved, but its divisions were not: ${error.message}. Press Save to try again.`);
+        return;
+      }
+    }
+    setSaving(false);
     onSaved();
   }
 
@@ -573,9 +592,41 @@ export function UserForm({
                 </p>
               </>
             )}
+            {canSetPerms && divs.list.length > 0 && (
+              <div>
+                <span className="mb-1 block text-sm font-medium text-gray-700">Whole divisions</span>
+                <div className="flex flex-wrap gap-2">
+                  {divs.list.map((v) => {
+                    const on = supDivisions.includes(v.id);
+                    return (
+                      <label
+                        key={v.id}
+                        className={
+                          "flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-sm " +
+                          (on ? "border-emerald-400 bg-emerald-50 text-emerald-800" : "border-gray-300 bg-white text-gray-700")
+                        }
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-3.5 w-3.5"
+                          checked={on}
+                          onChange={(e) =>
+                            setSupDivisions((prev) => e.target.checked ? [...prev, v.id] : prev.filter((x) => x !== v.id))
+                          }
+                        />
+                        {v.name}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="mt-1 text-xs text-gray-500">
+                  They see every district in a ticked division, including districts added to it later.
+                </p>
+              </div>
+            )}
             <div>
               <span className="mb-1 block text-sm font-medium text-gray-700">
-                Supervision Districts <span className="text-red-500">*</span>
+                {canSetPerms && divs.list.length > 0 ? "Single districts" : <>Supervision Districts <span className="text-red-500">*</span></>}
               </span>
               <div className="flex flex-wrap gap-2">
                 {districts.map((d) => {
@@ -599,6 +650,9 @@ export function UserForm({
                         }
                       />
                       {d.name}
+                      {divs.list.some((v) => supDivisions.includes(v.id) && v.districts.includes(d.name)) && (
+                        <span className="text-xs text-gray-500">(in a ticked division)</span>
+                      )}
                     </label>
                   );
                 })}

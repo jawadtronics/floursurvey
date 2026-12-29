@@ -6,6 +6,8 @@ import { fetchAll } from "@/lib/fetchAll";
 import {
   Alert, Badge, Button, Card, EmptyState, Field, Input, PhotoThumb, Spinner, StatCard, Td, Th, TableWrap, cn,
 } from "@/components/ui";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import { downloadCsv, fmtDate, fmtDateTime } from "@/lib/format";
 import { groupDeliveries, type Delivery, type Group, type Side } from "@/lib/millShop";
 import { matchesShop } from "@/lib/shopSearch";
@@ -31,6 +33,8 @@ export function MillShopReport() {
   const [to, setTo] = useState(() => day());
   const [rows, setRows] = useState<Delivery[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
 
   const problem = !from || !to ? "Pick both dates." : from > to ? "The from date is after the to date." : null;
 
@@ -58,17 +62,23 @@ export function MillShopReport() {
     return () => { live = false; };
   }, [supabase, from, to, problem]);
 
+  const shown = useMemo(
+    () => (rows ?? []).filter((r) => divs.matches(division, r.district)),
+    [rows, divs, division],
+  );
+
   return (
     <div>
       <Card className="mb-4 p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="From date"><Input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="To date"><Input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></Field>
+          <DivisionFilter divs={divs} districts={districtsOf(rows ?? [])} value={division} onChange={setDivision} />
         </div>
       </Card>
       {problem || err ? <Alert tone="error">{problem ?? err}</Alert>
         : rows === null ? <Spinner label="Loading deliveries…" />
-        : <MillShopView rows={rows} from={from} to={to} />}
+        : <MillShopView rows={shown} from={from} to={to} />}
     </div>
   );
 }

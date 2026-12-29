@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { ShopQuotas } from "@/components/ShopQuotas";
-
+/** Shop Quotas is a tab on the Quotas page now; old bookmarks still work. */
 export default function ShopQuotasPage() {
-  return <ShopQuotas canEdit={false} />;
+  redirect("/supervisor/quotas");
 }

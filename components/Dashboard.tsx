@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/fetchAll";
-import { Card, Field, Input, Select, Spinner } from "@/components/ui";
-import { Analytics, type AnalyticsKind } from "@/components/analytics";
+import { Card, Field, Input, Select, Spinner, cn } from "@/components/ui";
+import { SurveyorRanking } from "@/components/analytics";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { ExpectedChart } from "@/components/ExpectedChart";
 import { BagBreakdown } from "@/components/BagBreakdown";
 import { MillFlourChart } from "@/components/MillFlourChart";
 import {
@@ -13,12 +15,14 @@ import {
   karachiToday,
   type ZoneShop,
 } from "@/components/ZoneShopMap";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import {
-  EMPTY_FILTERS,
+  NO_ZONE,
   describeFilters,
   filterAdvances,
   filterLines,
   filterSurveys,
+  todayFilters,
   zoneDistrictMap,
   type DashFilters,
 } from "@/lib/filters";
@@ -40,23 +44,28 @@ let dashCache: {
  * mathematically guaranteed to agree.
  */
 export function Dashboard({
-  show,
-  // Renamed away from `bags`/`mills` because this component already has local
-  // variables by those names for the filter dropdowns.
+  // Per-user permissions can switch any panel off.
+  showExpected = true,
   showBags = true,
   showMills = true,
+  showSurveyors = false,
+  lockUntilDistrict = false,
 }: {
-  show: AnalyticsKind[];
-  /** Per-user permissions can switch either lower panel off. */
+  showExpected?: boolean;
   showBags?: boolean;
   showMills?: boolean;
+  /** Surveyor ranking on the dashboard itself (Super Admin). */
+  showSurveyors?: boolean;
+  /** Zone and Flour mill can only be picked once one district is chosen. */
+  lockUntilDistrict?: boolean;
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [lines, setLines] = useState<EffectiveLine[] | null>(null);
   const [surveys, setSurveys] = useState<SurveyRow[]>([]);
   const [advances, setAdvances] = useState<AdvanceRow[]>([]);
   const [shops, setShops] = useState<ZoneShop[]>([]);
-  const [f, setF] = useState<DashFilters>(EMPTY_FILTERS);
+  const [chosen, setF] = useState<DashFilters>(todayFilters);
+  const divs = useDivisions();
   const [mapZone, setMapZone] = useState<string | null>(null);
 
   useEffect(() => {
@@ -101,7 +110,7 @@ export function Dashboard({
 
   if (!lines) return <Spinner label="Building analytics…" />;
 
-  if (show.length === 0 && !showBags && !showMills) {
+  if (!showExpected && !showBags && !showMills && !showSurveyors) {
     return (
       <Card className="p-6 text-sm text-gray-500">
         No dashboard panels are enabled for your account. Ask a Super Admin to turn some on.
@@ -112,24 +121,34 @@ export function Dashboard({
   const zoneDistrict = zoneDistrictMap(lines);
 
   // Option lists come from the unfiltered data so the dropdowns stay stable.
-  const districts = Array.from(
-    new Set(lines.map((l) => l.issue_district).filter(Boolean))
-  ).sort() as string[];
-  const zones = Array.from(
-    new Set(
-      lines
-        .filter((l) => f.district === "all" || l.issue_district === f.district)
-        .map((l) => l.shop_zone)
-        .filter(Boolean)
-    )
-  ).sort() as string[];
-  const mills = Array.from(new Set(lines.map((l) => l.mill_name))).sort();
+  const districts = districtsOf([...shops, ...advances, ...lines.map((l) => ({ district: l.issue_district }))]);
+  // With a single district there is nothing to choose above the zones.
+  const only = districts.length === 1 ? districts[0] : null;
+  const f: DashFilters = only ? { ...chosen, district: only } : chosen;
+  const hasDivisions = !only && divs.options(districts).length > 0;
+  const locked = lockUntilDistrict && f.district === "all";
+
+  const inArea = (d: string | null | undefined) =>
+    divs.matches(f.division, d) && (f.district === "all" || d === f.district);
+  const districtOptions = districts.filter((d) => divs.matches(f.division, d));
+  const inZone = (z: string | null) => f.zone === "all" || (z ?? NO_ZONE) === f.zone;
+
+  const zones = Array.from(new Set([
+    ...shops.filter((s) => s.zone && inArea(s.district)).map((s) => s.zone as string),
+    ...lines.filter((l) => inArea(l.issue_district)).map((l) => l.shop_zone ?? NO_ZONE),
+    ...advances.filter((a) => inArea(a.district)).map((a) => a.zone ?? NO_ZONE),
+  ])).sort((a, b) =>
+    Number(a === NO_ZONE) - Number(b === NO_ZONE) || a.localeCompare(b, undefined, { numeric: true }));
+  const mills = Array.from(new Set([
+    ...lines.filter((l) => inArea(l.issue_district) && inZone(l.shop_zone)).map((l) => l.mill_name),
+    ...advances.filter((a) => inArea(a.district) && inZone(a.zone)).map((a) => a.mill_name),
+  ])).sort();
 
   // ---- filtered once, shared by everything below --------------------------
-  const fLines = filterLines(lines, f);
+  const fLines = filterLines(lines, f, inArea);
   const millShopIds = new Set(fLines.map((l) => l.shopkeeper_id));
-  const fSurveys = filterSurveys(surveys, f, zoneDistrict, millShopIds);
-  const fAdvances = filterAdvances(advances, f);
+  const fSurveys = filterSurveys(surveys, f, inArea, zoneDistrict, millShopIds);
+  const fAdvances = filterAdvances(advances, f, inArea);
 
   // ---- zone shop coverage -------------------------------------------------
   // Under each zone on the chart: how many of that zone's shops have an
@@ -137,7 +156,7 @@ export function Dashboard({
   const shopsByZone = new Map<string, ZoneShop[]>();
   for (const s of shops) {
     if (!s.zone) continue;
-    if (f.district !== "all" && s.district !== f.district) continue;
+    if (!inArea(s.district)) continue;
     const list = shopsByZone.get(s.zone) ?? [];
     list.push(s);
     shopsByZone.set(s.zone, list);
@@ -163,35 +182,51 @@ export function Dashboard({
     );
   };
 
-  const set = (patch: Partial<DashFilters>) => setF((p) => ({ ...p, ...patch }));
+  // Changing one level clears everything chosen below it, so a zone or mill
+  // from the old district can never be left applied out of sight.
+  const set = (patch: Partial<DashFilters>) => setF((p) => ({
+    ...p,
+    ...(patch.division !== undefined ? { district: "all", zone: "all", mill: "all" }
+      : patch.district !== undefined ? { zone: "all", mill: "all" }
+      : patch.zone !== undefined ? { mill: "all" }
+      : {}),
+    ...patch,
+  }));
 
   return (
     <div>
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className={cn("grid gap-3 sm:grid-cols-2", hasDivisions ? "lg:grid-cols-6" : "lg:grid-cols-5")}>
           <Field label="From date">
             <Input type="date" value={f.from} onChange={(e) => set({ from: e.target.value })} />
           </Field>
           <Field label="To date">
             <Input type="date" value={f.to} onChange={(e) => set({ to: e.target.value })} />
           </Field>
+          <DivisionFilter
+            divs={divs}
+            districts={districts}
+            value={f.division}
+            onChange={(division) => set({ division })}
+          />
           <Field label="District">
             <Select
               value={f.district}
-              onChange={(e) => set({ district: e.target.value, zone: "all" })}
+              disabled={!!only}
+              onChange={(e) => set({ district: e.target.value })}
             >
-              <option value="all">All districts</option>
-              {districts.map((d) => <option key={d}>{d}</option>)}
+              {!only && <option value="all">All districts</option>}
+              {districtOptions.map((d) => <option key={d}>{d}</option>)}
             </Select>
           </Field>
-          <Field label="Zone">
-            <Select value={f.zone} onChange={(e) => set({ zone: e.target.value })}>
+          <Field label="Zone" hint={locked ? "Choose a district first" : undefined}>
+            <Select value={f.zone} disabled={locked} onChange={(e) => set({ zone: e.target.value })}>
               <option value="all">All zones</option>
               {zones.map((z) => <option key={z}>{z}</option>)}
             </Select>
           </Field>
-          <Field label="Flour mill">
-            <Select value={f.mill} onChange={(e) => set({ mill: e.target.value })}>
+          <Field label="Flour mill" hint={locked ? "Choose a district first" : undefined}>
+            <Select value={f.mill} disabled={locked} onChange={(e) => set({ mill: e.target.value })}>
               <option value="all">All mills</option>
               {mills.map((m) => <option key={m}>{m}</option>)}
             </Select>
@@ -203,7 +238,7 @@ export function Dashboard({
             for every chart on this page, so the totals always match.
           </span>
           <button
-            onClick={() => setF(EMPTY_FILTERS)}
+            onClick={() => setF(todayFilters())}
             className="ml-auto font-medium text-emerald-700 hover:underline"
           >
             Reset filters
@@ -211,9 +246,25 @@ export function Dashboard({
         </div>
       </Card>
 
-      {show.length > 0 && (
+      {showExpected && (
         <div className="mb-6">
-          <Analytics show={show} lines={fLines} from={f.from} to={f.to} zoneSub={zoneSub} />
+          <ExpectedChart
+            rows={fAdvances}
+            f={f}
+            set={set}
+            divs={divs}
+            hasDivisions={hasDivisions}
+            singleDistrict={!!only}
+            districts={districtOptions}
+            zones={zones.filter((z) => z !== NO_ZONE)}
+            zoneSub={zoneSub}
+          />
+        </div>
+      )}
+
+      {showSurveyors && (
+        <div className="mb-6">
+          <SurveyorRanking from={f.from} to={f.to} inArea={inArea} />
         </div>
       )}
 
@@ -225,7 +276,7 @@ export function Dashboard({
 
       {showMills && (
         <div className="mb-6">
-          <MillFlourChart filters={f} />
+          <MillFlourChart filters={f} inArea={inArea} />
         </div>
       )}
 

@@ -51,6 +51,7 @@ export function Card({
 }) {
   return (
     <div
+      data-card
       className={cn(
         "rounded-xl border border-gray-200 bg-white shadow-sm",
         className

@@ -14,7 +14,7 @@ export function Modal({
   onClose: () => void;
   title: string;
   children: React.ReactNode;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "xl";
 }) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -26,11 +26,13 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4 sm:items-center">
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
       <div
         className={
-          "w-full rounded-xl bg-white shadow-xl " +
-          (size === "lg" ? "max-w-2xl" : "max-w-md")
+          // Auto margins, not items-center: centring a popup taller than the
+          // screen would push its top out of reach.
+          "w-full rounded-xl bg-white shadow-xl sm:my-auto " +
+          (size === "xl" ? "max-w-5xl" : size === "lg" ? "max-w-2xl" : "max-w-md")
         }
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">

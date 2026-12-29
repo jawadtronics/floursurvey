@@ -17,6 +17,8 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import { downloadCsv } from "@/lib/format";
 import type { MillQuota, Profile } from "@/lib/types";
 
@@ -82,6 +84,8 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
   const [banner, setBanner] = useState<{ tone: "success" | "error"; msg: string } | null>(null);
   const [date, setDate] = useState(todayKarachi());
   const [millF, setMillF] = useState("all");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
   const [districtF, setDistrictF] = useState("all");
   const [statusF, setStatusF] = useState("all");
   const [advF, setAdvF] = useState("all");
@@ -175,13 +179,12 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
     load();
   }
 
-  const districts = Array.from(
-    new Set((quotas ?? []).map((q) => q.district).filter(Boolean))
-  ).sort() as string[];
+  const districts = districtsOf(quotas ?? []);
 
   // Least progress first, so the mills furthest behind sit at the top.
   const rows = (quotas ?? [])
     .filter((q) => millF === "all" || q.mill_id === millF)
+    .filter((q) => divs.matches(division, q.district))
     .filter((q) => districtF === "all" || q.district === districtF)
     .map((q) => {
       const totalMt = q.total_quota * 1000;
@@ -203,6 +206,7 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
   // Counted before the advance filter, so the two numbers always add up.
   const inScope = (quotas ?? [])
     .filter((q) => millF === "all" || q.mill_id === millF)
+    .filter((q) => divs.matches(division, q.district))
     .filter((q) => districtF === "all" || q.district === districtF);
   const uploadedN = inScope.filter((q) => q.adv_shops > 0).length;
   const missingN = inScope.length - uploadedN;
@@ -247,20 +251,22 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
       {banner && <div className="mb-4"><Alert tone={banner.tone}>{banner.msg}</Alert></div>}
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <Field label="Date">
             <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           </Field>
+          <DivisionFilter divs={divs} districts={districts} value={division}
+            onChange={(v) => { setDivision(v); setDistrictF("all"); setMillF("all"); }} />
           <Field label="District">
             <Select value={districtF} onChange={(e) => setDistrictF(e.target.value)}>
               <option value="all">All districts</option>
-              {districts.map((d) => <option key={d}>{d}</option>)}
+              {districts.filter((d) => divs.matches(division, d)).map((d) => <option key={d}>{d}</option>)}
             </Select>
           </Field>
           <Field label="Flour mill">
             <Select value={millF} onChange={(e) => setMillF(e.target.value)}>
               <option value="all">All mills</option>
-              {mills.map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
+              {mills.filter((m) => divs.matches(division, m.district)).map((m) => <option key={m.id} value={m.id}>{m.full_name}</option>)}
             </Select>
           </Field>
           <Field label="Status">

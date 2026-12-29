@@ -106,6 +106,7 @@ export function RevealCard({
   const on = useReveal();
   return (
     <div
+      data-card
       className={cn(
         "rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all duration-700 ease-out",
         on ? "translate-y-0 opacity-100" : "translate-y-3 opacity-0",

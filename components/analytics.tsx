@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   Badge,
@@ -14,64 +14,41 @@ import {
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import { CountUp, RevealCard } from "@/components/charts";
-import { GroupedBarChart, type BarGroup } from "@/components/BarChart";
 import { MillBags } from "@/components/MillBags";
 import { downloadCsv, fmtDateTime } from "@/lib/format";
-import type { EffectiveLine, SurveyRow, SurveyorShop, SurveyorStat } from "@/lib/types";
+import { rankSurveyors, type RankedSurveyor } from "@/lib/ranking";
+import type { DistrictTest } from "@/lib/filters";
+import type { SurveyRow, SurveyorShop, SurveyorStat } from "@/lib/types";
 
-export type AnalyticsKind = "district" | "zone" | "surveyor";
-type Kind = AnalyticsKind;
-
-const SIZES = [
-  { key: "10", label: "10 kg", color: "#10b981" },
-  { key: "15", label: "15 kg", color: "#f59e0b" },
-  { key: "20", label: "20 kg", color: "#6366f1" },
-];
-
-function aggregate(
-  lines: EffectiveLine[],
-  keyFn: (l: EffectiveLine) => string | null
-): BarGroup[] {
-  const map = new Map<string, BarGroup>();
-  for (const l of lines) {
-    const k = keyFn(l);
-    if (!k) continue;
-    const g = map.get(k) ?? { name: k, values: { "10": 0, "15": 0, "20": 0 } };
-    g.values["10"] += l.bags_10;
-    g.values["15"] += l.bags_15;
-    g.values["20"] += l.bags_20;
-    map.set(k, g);
-  }
-  const total = (g: BarGroup) => g.values["10"] + g.values["15"] + g.values["20"];
-  return Array.from(map.values()).sort((a, b) => total(b) - total(a));
-}
-
-/** Ranking with assigned-vs-visited bars; clicking a surveyor opens the detail. */
+/** Ranking by points, with assigned-vs-visited bars; clicking a surveyor opens the detail. */
 function SurveyorBars({
-  stats,
+  ranked,
+  showAll,
   onOpen,
 }: {
-  stats: SurveyorStat[];
+  ranked: RankedSurveyor[];
+  /** Narrowed to particular people already, so don't cut it to three. */
+  showAll: boolean;
   onOpen: (s: SurveyorStat) => void;
 }) {
   const [on, setOn] = useState(false);
-  const [all, setAll] = useState(false);
+  const [expanded, setAll] = useState(false);
+  const all = expanded || showAll;
   useEffect(() => {
     const t = setTimeout(() => setOn(true), 60);
     return () => clearTimeout(t);
   }, []);
 
-  if (stats.length === 0)
-    return <p className="py-6 text-center text-sm text-gray-400">No survey persons in this window.</p>;
+  if (ranked.length === 0)
+    return <p className="py-6 text-center text-sm text-gray-500">No survey persons match this selection.</p>;
 
-  const ranked = [...stats].sort((a, b) => b.visited_surveys - a.visited_surveys);
   const shown = all ? ranked : ranked.slice(0, 3);
   const medals = ["🥇", "🥈", "🥉"];
 
   return (
     <div>
       <div className="space-y-4">
-        {shown.map((s, i) => {
+        {shown.map(({ stat: s, rank }, i) => {
           const max = Math.max(1, s.assigned_surveys);
           const aPct = (s.assigned_surveys / max) * 100;
           const vPct = (s.visited_surveys / max) * 100;
@@ -83,15 +60,14 @@ function SurveyorBars({
               className="w-full rounded-lg border border-transparent p-2 text-left transition-colors hover:border-gray-200 hover:bg-gray-50"
             >
               <div className="mb-1 flex items-baseline gap-2">
-                <span className="text-sm">{medals[i] ?? i + 1}</span>
+                <span className="w-6 shrink-0 text-center text-sm">{(s.surveys_submitted > 0 && medals[rank - 1]) || rank}</span>
                 <span className="flex-1 truncate text-sm font-medium text-gray-800">
                   {s.survey_person_name}
                   <span className="ml-1 text-xs text-gray-400">{s.zone}</span>
                 </span>
                 <span className="text-right text-sm font-bold text-gray-900">
-                  <CountUp value={s.visited_surveys} />
-                  <span className="text-xs font-normal text-gray-400"> / {s.assigned_surveys.toLocaleString()}</span>
-                  <span className="ml-1 text-xs font-normal text-gray-400">surveys done</span>
+                  <CountUp value={s.surveys_submitted} />
+                  <span className="ml-1 text-xs font-normal text-gray-500">point{s.surveys_submitted === 1 ? "" : "s"}</span>
                 </span>
               </div>
               <div className="space-y-1">
@@ -132,7 +108,7 @@ function SurveyorBars({
           );
         })}
       </div>
-      {ranked.length > 3 && (
+      {ranked.length > 3 && !showAll && (
         <div className="mt-4 text-center">
           <Button variant="secondary" size="sm" onClick={() => setAll((v) => !v)}>
             {all ? "Show top 3" : `View all (${ranked.length})`}
@@ -380,131 +356,62 @@ function ShopSurveys({
   );
 }
 
-export function Analytics({
-  show,
-  lines,
-  from,
-  to,
-  zoneSub,
-}: {
-  show: Kind[];
-  /** Already filtered by the Dashboard — this component never filters. */
-  lines: EffectiveLine[];
-  from: string;
-  to: string;
-  /** Shop-coverage line drawn under each zone on the zone charts. */
-  zoneSub?: (zone: string) => ReactNode;
-}) {
-  const [drill, setDrill] = useState<string | null>(null);
-
-  const byDistrict = aggregate(lines, (l) => l.issue_district);
-  const byZone = aggregate(lines, (l) => l.shop_zone);
-  const drillZones = drill
-    ? aggregate(lines.filter((l) => l.issue_district === drill), (l) => l.shop_zone)
-    : [];
-
-  const showDistrict = show.includes("district");
-
-  return (
-    <div className={cn("grid gap-4 [&>*]:min-w-0", (showDistrict || show.includes("surveyor")) && "lg:grid-cols-2")}>
-      {showDistrict && (
-        <RevealCard delay={40}>
-          <ChartHead icon="🗺️" title="By District" />
-          <GroupedBarChart
-            groups={byDistrict}
-            series={SIZES}
-            xLabel="District"
-            picked={drill}
-            onPick={(name) => setDrill((d) => (d === name ? null : name))}
-            hint="Click a district to compare its zones"
-          />
-        </RevealCard>
-      )}
-
-      {showDistrict && (
-        <RevealCard delay={120} className={drill ? "lg:col-span-2" : undefined}>
-          <ChartHead icon="📍" title={drill ? `Zones in ${drill}` : "Zones"} />
-          {drill ? (
-            <GroupedBarChart
-              groups={drillZones}
-              series={SIZES}
-              xLabel="Zone"
-              renderSubLabel={zoneSub}
-              hint="Under each zone: shops expecting flour / all shops — click to map them"
-            />
-          ) : (
-            <p className="py-10 text-center text-sm text-gray-400">
-              Click a district on the left to compare its zones.
-            </p>
-          )}
-        </RevealCard>
-      )}
-
-      {!showDistrict && show.includes("zone") && (
-        <RevealCard delay={120}>
-          <ChartHead icon="📍" title="By Zone" />
-          <GroupedBarChart
-            groups={byZone}
-            series={SIZES}
-            xLabel="Zone"
-            renderSubLabel={zoneSub}
-            hint="Under each zone: shops expecting flour / all shops — click to map them"
-          />
-        </RevealCard>
-      )}
-
-      {show.includes("surveyor") && <SurveyorRanking from={from} to={to} />}
-    </div>
-  );
-}
-
-/**
- * Surveyor ranking with its per-surveyor details popup. Lives on its own
- * Surveyors tab; it only needs the date window, not the dashboard's data.
- */
-export function SurveyorRanking({ from, to }: { from: string; to: string }) {
+/** Every surveyor this account may see, with their numbers for the dates. */
+export function useSurveyorStats(from: string, to: string) {
   const supabase = useMemo(() => createClient(), []);
   const [stats, setStats] = useState<SurveyorStat[] | null>(null);
-  const [openSurveyor, setOpenSurveyor] = useState<SurveyorStat | null>(null);
-
-  const loadStats = useCallback(async () => {
-    setStats(null);
-    const { data } = await supabase.rpc("get_surveyor_stats", {
-      p_from: from || null,
-      p_to: to || null,
-    });
-    setStats((data as SurveyorStat[]) ?? []);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    (async () => {
+      const { data } = await supabase.rpc("get_surveyor_stats", { p_from: from || null, p_to: to || null });
+      // A slower answer for the previous dates must not replace this one.
+      if (!live) return;
+      setStats((data as SurveyorStat[]) ?? []);
+      setLoading(false);
+    })();
+    return () => { live = false; };
   }, [supabase, from, to]);
+  return { stats, loading };
+}
 
-  useEffect(() => { loadStats(); }, [loadStats]);
+/** The ranking as a dashboard panel, following the dashboard's filters. */
+export function SurveyorRanking({ from, to, inArea }: { from: string; to: string; inArea: DistrictTest }) {
+  const { stats, loading } = useSurveyorStats(from, to);
+  const ranked = rankSurveyors((stats ?? []).filter((s) => inArea(s.district)));
+  return <SurveyorRankingCard ranked={ranked} loading={loading} from={from} to={to} />;
+}
 
+/** The ranking itself, with the per-surveyor details popup. */
+export function SurveyorRankingCard({
+  ranked,
+  loading,
+  showAll = false,
+  from,
+  to,
+}: {
+  ranked: RankedSurveyor[];
+  loading: boolean;
+  showAll?: boolean;
+  from: string;
+  to: string;
+}) {
+  const [openSurveyor, setOpenSurveyor] = useState<SurveyorStat | null>(null);
   return (
     <>
       <RevealCard delay={40}>
-        <div className="mb-4 flex items-center gap-2">
+        <div className="mb-1 flex items-center gap-2">
           <span className="text-lg">🏆</span>
           <h3 className="font-semibold text-gray-900">Surveyor Ranking</h3>
           <span className="ml-auto text-xs text-gray-400">click a surveyor for their surveys</span>
         </div>
-        {stats === null ? <Spinner /> : <SurveyorBars stats={stats} onOpen={setOpenSurveyor} />}
+        <p className="mb-4 text-xs text-gray-500">1 point for every survey they submitted. Equal points share the same rank.</p>
+        {loading ? <Spinner /> : <SurveyorBars ranked={ranked} showAll={showAll} onOpen={setOpenSurveyor} />}
       </RevealCard>
       {openSurveyor && (
-        <SurveyorDetail
-          stat={openSurveyor}
-          from={from}
-          to={to}
-          onClose={() => setOpenSurveyor(null)}
-        />
+        <SurveyorDetail stat={openSurveyor} from={from} to={to} onClose={() => setOpenSurveyor(null)} />
       )}
     </>
-  );
-}
-
-function ChartHead({ icon, title }: { icon: string; title: string }) {
-  return (
-    <div className="mb-4 flex items-center gap-2">
-      <span className="text-lg">{icon}</span>
-      <h3 className="font-semibold text-gray-900">{title}</h3>
-    </div>
   );
 }

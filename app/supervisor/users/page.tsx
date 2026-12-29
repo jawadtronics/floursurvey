@@ -21,6 +21,8 @@ import {
 } from "@/components/ui";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
 import { useCan } from "@/components/Permissions";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import { downloadCsv, fmtDate } from "@/lib/format";
 import { ROLE_LABEL, zoneLabel, zoneList, type Profile } from "@/lib/types";
 
@@ -31,6 +33,8 @@ export default function SupervisorUsers() {
   const [roleF, setRoleF] = useState("all");
   const [zoneF, setZoneF] = useState("all");
   const [q, setQ] = useState("");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [banner, setBanner] = useState<string | null>(null);
   const [districts, setDistricts] = useState<District[]>([]);
@@ -63,7 +67,11 @@ export default function SupervisorUsers() {
   const canReactivate =
     (users.find((u) => u.role === "supervisor")?.can_reactivate ?? false) &&
     allowed("users.reactivate");
-  const myScope = users.find((u) => u.role === "supervisor")?.supervision_districts ?? [];
+  const me = users.find((u) => u.role === "supervisor");
+  const myScope = Array.from(new Set([
+    ...(me?.supervision_districts ?? []),
+    ...divs.list.filter((v) => me?.supervision_divisions?.includes(v.id)).flatMap((v) => v.districts),
+  ]));
 
   async function reactivate(u: Profile) {
     setBusyId(u.id);
@@ -75,6 +83,7 @@ export default function SupervisorUsers() {
   }
 
   const filtered = users.filter((u) => {
+    if (division !== "all" && (!u.district || divs.of(u.district) !== division)) return false;
     if (roleF !== "all" && u.role !== roleF) return false;
     if (zoneF !== "all" && !zoneList(u).includes(zoneF)) return false;
     if (q && !`${u.full_name} ${u.phone ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
@@ -117,8 +126,10 @@ export default function SupervisorUsers() {
       </PageHeader>
       {banner && <div className="mb-4"><Alert tone="error">{banner}</Alert></div>}
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / phone / shop" /></Field>
+          <DivisionFilter divs={divs} districts={districtsOf(users)} value={division}
+            onChange={(v) => { setDivision(v); setZoneF("all"); }} />
           <Field label="Role">
             <Select value={roleF} onChange={(e) => setRoleF(e.target.value)}>
               <option value="all">All roles</option>
@@ -131,7 +142,7 @@ export default function SupervisorUsers() {
           <Field label="Zone">
             <Select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
               <option value="all">All zones</option>
-              {Array.from(new Set(users.flatMap((u) => zoneList(u)))).sort().map((z) => (
+              {Array.from(new Set(users.filter((u) => divs.matches(division, u.district)).flatMap((u) => zoneList(u)))).sort().map((z) => (
                 <option key={z as string}>{z}</option>
               ))}
             </Select>

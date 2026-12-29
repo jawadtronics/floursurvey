@@ -20,6 +20,8 @@ import {
 import { ActiveToggleDialog, InactiveBadge } from "@/components/ActiveToggleDialog";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
 import { allPermissions } from "@/lib/permissions";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { useDivisions } from "@/lib/divisions";
 import { fmtDate } from "@/lib/format";
 import { ROLE_LABEL, zoneLabel, type Profile, type Role } from "@/lib/types";
 
@@ -33,6 +35,8 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [roleF, setRoleF] = useState("all");
   const [q, setQ] = useState("");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Profile | null>(null);
   const [toToggle, setToToggle] = useState<Profile | null>(null);
@@ -56,7 +60,17 @@ export default function AdminUsersPage() {
 
 
 
+  // Supervisors and visitors have no district of their own: they belong to
+  // every division they cover.
+  const inDivision = (u: Profile) => {
+    if (division === "all") return true;
+    if (u.role !== "supervisor" && u.role !== "visitor") return !!u.district && divs.of(u.district) === division;
+    return (u.supervision_districts ?? []).some((d) => divs.of(d) === division)
+      || divs.list.some((v) => v.name === division && u.supervision_divisions?.includes(v.id));
+  };
+
   const filtered = users.filter((u) => {
+    if (!inDivision(u)) return false;
     if (roleF !== "all" && u.role !== roleF) return false;
     if (q && !`${u.full_name} ${u.email ?? ""} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
       return false;
@@ -72,8 +86,9 @@ export default function AdminUsersPage() {
       </PageHeader>
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / email / phone / CNIC / shop" /></Field>
+          <DivisionFilter divs={divs} districts={districts.map((d) => d.name)} value={division} onChange={setDivision} />
           <Field label="Role">
             <Select value={roleF} onChange={(e) => setRoleF(e.target.value)}>
               <option value="all">All roles</option>

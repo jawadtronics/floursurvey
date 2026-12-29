@@ -191,7 +191,7 @@ export function MillAdvanceUpload({
   }
 
   return (
-    <Modal open onClose={onClose} size="lg" title="Upload shopkeepers">
+    <Modal open onClose={onClose} size={preview ? "xl" : "lg"} title="Upload shopkeepers">
       {!preview && (
         <div className="space-y-4">
           <div className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900">
@@ -229,7 +229,7 @@ export function MillAdvanceUpload({
           <div className="max-h-[50vh] overflow-auto">
             <TableWrap>
               <thead><tr>
-                <Th>Row</Th><Th>Phone</Th><Th>Shopkeeper</Th>
+                <Th>Row</Th><Th>Phone</Th><Th>Shopkeeper</Th><Th>Address</Th>
                 <Th className="text-right">10kg</Th><Th className="text-right">15kg</Th><Th className="text-right">20kg</Th>
                 <Th>Result</Th>
               </tr></thead>
@@ -248,11 +248,18 @@ export function MillAdvanceUpload({
                         <span className="text-gray-500">{r.fileName || "—"}</span>
                       )}
                     </Td>
+                    <Td className="text-gray-600">
+                      {r.lookup?.found ? (
+                        <span className="block min-w-40 max-w-xs whitespace-normal">
+                          {r.lookup.shop_address?.trim() || <span className="text-gray-400">No address saved</span>}
+                        </span>
+                      ) : "—"}
+                    </Td>
                     <Td className="text-right">{Number.isNaN(r.b10) ? "?" : r.b10}</Td>
                     <Td className="text-right">{Number.isNaN(r.b15) ? "?" : r.b15}</Td>
                     <Td className="text-right">{Number.isNaN(r.b20) ? "?" : r.b20}</Td>
                     <Td className={r.ok ? "text-emerald-700" : "text-red-700"}>
-                      {r.ok ? "✓ OK" : r.reason}
+                      {r.ok ? "✓ OK" : <span className="block min-w-48 whitespace-normal">{r.reason}</span>}
                       {r.ok && r.lookup && quotaText(r.lookup) && (
                         <div className="text-xs text-gray-500">Quota left: {quotaText(r.lookup)}</div>
                       )}

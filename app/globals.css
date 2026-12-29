@@ -28,3 +28,27 @@ body {
 .leaflet-container {
   z-index: 0;
 }
+
+/* Supervisor pages: soft green panels over the wheat backdrop, matching the
+   public link page. No backdrop-filter here: it would trap the pop-ups that
+   open from inside a card. */
+.wheat header {
+  border-color: var(--color-emerald-100);
+}
+.wheat [data-card] {
+  border-color: var(--color-emerald-200);
+  background-color: rgb(255 255 255 / 0.93);
+  box-shadow: 0 10px 30px -14px rgb(6 46 32 / 0.2);
+}
+/* The filter bar at the top of each page. */
+.wheat [data-card].p-4 {
+  background-image: linear-gradient(to right, var(--color-emerald-100), var(--color-emerald-50) 60%, transparent);
+}
+.wheat [data-card] th {
+  background-color: var(--color-emerald-50);
+  border-color: var(--color-emerald-100);
+  color: var(--color-emerald-900);
+}
+.wheat main h1 {
+  color: var(--color-emerald-950);
+}

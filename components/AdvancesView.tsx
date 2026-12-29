@@ -18,156 +18,16 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
-import { GroupedBarChart, type BarGroup } from "@/components/BarChart";
-import { ZoneShopMap, type ZoneShop } from "@/components/ZoneShopMap";
 import { AdvanceManualAdd, AdvanceUpload, downloadAdvanceSample, type MillOption } from "@/components/AdvanceImport";
 import { fetchAll } from "@/lib/fetchAll";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import { downloadCsv, fmtDate } from "@/lib/format";
 import type { AdvanceRow } from "@/lib/types";
 
 /** Expected-advance overview. Supervisors may edit; DFC/Super Admin are read-only. */
 function todayKarachi() {
   return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
-}
-
-const ZONE_SERIES = [
-  { key: "assigned", label: "Total Assigned", color: "#94a3b8" },
-  { key: "issued", label: "Total Issued", color: "#10b981" },
-  { key: "variance", label: "Total Variance", color: "#f43f5e" },
-];
-
-/**
- * Zone-wise Assigned vs Issued vs Variance across the advances, with its own
- * zone + date-range filters (independent of the table below).
- */
-function ZoneSummary({ rows, shops }: { rows: AdvanceRow[]; shops: ZoneShop[] }) {
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [zone, setZone] = useState("all");
-  const [mapZone, setMapZone] = useState<string | null>(null);
-
-  const zones = Array.from(new Set(rows.map((r) => r.zone).filter(Boolean))).sort() as string[];
-
-  const scoped = rows.filter((r) => {
-    if (from && r.supply_date < from) return false;
-    if (to && r.supply_date > to) return false;
-    if (zone !== "all" && r.zone !== zone) return false;
-    return true;
-  });
-
-  const map = new Map<string, BarGroup>();
-  for (const r of scoped) {
-    const k = r.zone ?? "—";
-    const g = map.get(k) ?? { name: k, values: { assigned: 0, issued: 0, variance: 0 } };
-    g.values.assigned += r.total_bags;
-    g.values.issued += r.issued_bags;
-    map.set(k, g);
-  }
-  // Variance is shown as a magnitude so it is visible on the same axis;
-  // the sign is carried in the totals line underneath.
-  for (const g of map.values()) g.values.variance = Math.abs(g.values.issued - g.values.assigned);
-
-  const groups = Array.from(map.values()).sort((a, b) => b.values.assigned - a.values.assigned);
-
-  // ---- shop coverage under each zone -------------------------------------
-  // Every shop in the zone, so the total counts shops that have never had an
-  // advance, not just the ones appearing in the bars.
-  const shopsByZone = new Map<string, ZoneShop[]>();
-  for (const sk of shops) {
-    if (!sk.zone) continue;
-    const list = shopsByZone.get(sk.zone) ?? [];
-    list.push(sk);
-    shopsByZone.set(sk.zone, list);
-  }
-  // Which shops are expecting flour, taken from the SAME scoped rows that
-  // drive the bars, so the count can never contradict the chart above it.
-  const expectedByZone = new Map<string, Set<string>>();
-  for (const r of scoped) {
-    if (!r.zone || r.total_bags <= 0) continue;
-    const set = expectedByZone.get(r.zone) ?? new Set<string>();
-    set.add(r.shopkeeper_id);
-    expectedByZone.set(r.zone, set);
-  }
-
-  const zoneSub = (z: string) => {
-    const all = shopsByZone.get(z) ?? [];
-    const exp = expectedByZone.get(z) ?? new Set<string>();
-    const committed = all.filter((sk) => exp.has(sk.id)).length;
-    return (
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          setMapZone(z);
-        }}
-        title={`Show the ${all.length} shop${all.length === 1 ? "" : "s"} in ${z} on a map`}
-        className="mt-0.5 block w-full truncate text-[11px] font-medium text-emerald-700 hover:underline"
-      >
-        {committed} / {all.length} shops 🗺
-      </button>
-    );
-  };
-  const tAssigned = groups.reduce((a, g) => a + g.values.assigned, 0);
-  const tIssued = groups.reduce((a, g) => a + g.values.issued, 0);
-  const tVar = tIssued - tAssigned;
-
-  return (
-    <Card className="mb-4 p-5">
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="text-lg">📊</span>
-        <h3 className="font-semibold text-gray-900">Zone-wise Summary</h3>
-        <span className="ml-auto text-xs text-gray-400">across all advances</span>
-      </div>
-
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
-        <Field label="From date"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-        <Field label="To date"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
-        <Field label="Zone">
-          <Select value={zone} onChange={(e) => setZone(e.target.value)}>
-            <option value="all">All zones</option>
-            {zones.map((z) => <option key={z}>{z}</option>)}
-          </Select>
-        </Field>
-      </div>
-
-      {groups.length === 0 ? (
-        <EmptyState>No advances match these filters.</EmptyState>
-      ) : (
-        <>
-          <GroupedBarChart
-            groups={groups}
-            series={ZONE_SERIES}
-            xLabel="Zone"
-            yLabel="Bags"
-            height={230}
-            renderSubLabel={zoneSub}
-            hint="Under each zone: shops expecting flour / all shops — click to map them"
-          />
-          <div className="mt-3 flex flex-wrap justify-center gap-4 text-xs text-gray-500">
-            <span>Total Assigned <strong className="text-gray-800">{tAssigned.toLocaleString()}</strong></span>
-            <span>Total Issued <strong className="text-gray-800">{tIssued.toLocaleString()}</strong></span>
-            <span>
-              Total Variance{" "}
-              <strong className={tVar === 0 ? "text-gray-800" : tVar > 0 ? "text-emerald-700" : "text-red-600"}>
-                {tVar > 0 ? `+${tVar.toLocaleString()}` : tVar.toLocaleString()}
-              </strong>
-            </span>
-          </div>
-        </>
-      )}
-
-      {mapZone && (
-        <ZoneShopMap
-          zone={mapZone}
-          shops={shopsByZone.get(mapZone) ?? []}
-          /* the full, unfiltered advances so the map's own date picker can
-             reach any day regardless of this chart's range */
-          advances={rows}
-          initialDate={to || from || todayKarachi()}
-          onClose={() => setMapZone(null)}
-        />
-      )}
-    </Card>
-  );
 }
 
 export function AdvancesView({
@@ -186,10 +46,11 @@ export function AdvancesView({
 }) {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<AdvanceRow[] | null>(null);
-  const [shops, setShops] = useState<ZoneShop[]>([]);
   const [date, setDate] = useState(todayKarachi()); // pre-filtered to today
   const dateLocked = visitor && !canAnyDate;
   const [mill, setMill] = useState("all");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
   const [edit, setEdit] = useState<AdvanceRow | null>(null);
   const [reDate, setReDate] = useState<{ advance_id: string; supply_date: string; mill_name: string } | null>(null);
   const [addTo, setAddTo] = useState<{ advance_id: string; supply_date: string } | null>(null);
@@ -203,30 +64,22 @@ export function AdvancesView({
     all.sort((x, y) => (x.supply_date < y.supply_date ? 1 : x.supply_date > y.supply_date ? -1 : 0));
     setRows(all);
 
-    // Only the zone summary needs the shop list, and visitors never see it.
-    if (!visitor) {
-      const users = await fetchAll<ZoneShop & { role: string; is_active: boolean }>(
-        supabase,
-        "v_users",
-        ["id"],
-        "id, full_name, shop_name, zone, district, address, phone, latitude, longitude, role, is_active"
-      );
-      setShops(users.filter((u) => u.role === "shopkeeper" && u.is_active));
-      setMillOptions(
-        users
-          .filter((u) => u.role === "flour_mill" && u.is_active)
-          .map((u) => ({ id: u.id, name: u.full_name }))
-          .sort((a, b) => a.name.localeCompare(b.name))
-      );
+    // The mill list is only for a DFC adding a shop by hand.
+    if (canImport) {
+      const { data } = await supabase.from("v_users").select("id, full_name")
+        .eq("role", "flour_mill").eq("is_active", true).order("full_name");
+      setMillOptions(((data as { id: string; full_name: string }[]) ?? []).map((u) => ({ id: u.id, name: u.full_name })));
     }
-  }, [supabase, visitor]);
+  }, [supabase, canImport]);
 
   useEffect(() => { load(); }, [load]);
 
   if (!rows) return <Spinner />;
 
-  const mills = Array.from(new Set(rows.map((r) => r.mill_name))).sort();
-  const filtered = rows.filter((r) => {
+  const districts = districtsOf(rows);
+  const inDivision = rows.filter((r) => divs.matches(division, r.district));
+  const mills = Array.from(new Set(inDivision.map((r) => r.mill_name))).sort();
+  const filtered = inDivision.filter((r) => {
     if (date && r.supply_date !== date) return false;
     if (mill !== "all" && r.mill_name !== mill) return false;
     return true;
@@ -278,10 +131,8 @@ export function AdvancesView({
     <div>
       {banner && <div className="mb-4"><Alert tone={banner.tone}>{banner.msg}</Alert></div>}
 
-      {!visitor && <ZoneSummary rows={rows} shops={shops} />}
-
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {dateLocked ? (
             <Field label="Supply date" hint="Today only">
               <Input type="date" value={date} disabled />
@@ -289,6 +140,8 @@ export function AdvancesView({
           ) : (
             <Field label="Supply date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           )}
+          <DivisionFilter divs={divs} districts={districts} value={division}
+            onChange={(v) => { setDivision(v); setMill("all"); }} />
           <Field label="Flour mill">
             <Select value={mill} onChange={(e) => setMill(e.target.value)}>
               <option value="all">All mills</option>

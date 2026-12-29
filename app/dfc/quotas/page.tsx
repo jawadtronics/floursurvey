@@ -1,9 +1,5 @@
-"use client";
-
-import { MillQuotas } from "@/components/MillQuotas";
-import { useCan } from "@/components/Permissions";
+import { QuotasTabs } from "@/components/QuotasTabs";
 
 export default function QuotasPage() {
-  const allowed = useCan();
-  return <MillQuotas canEdit={allowed("quotas.edit")} />;
+  return <QuotasTabs canEdit />;
 }

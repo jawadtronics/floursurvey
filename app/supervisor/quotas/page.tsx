@@ -1,7 +1,5 @@
-"use client";
+import { QuotasTabs } from "@/components/QuotasTabs";
 
-import { MillQuotas } from "@/components/MillQuotas";
-
-export default function SupervisorQuotasPage() {
-  return <MillQuotas />;
+export default function QuotasPage() {
+  return <QuotasTabs />;
 }

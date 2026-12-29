@@ -1,9 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { ShopQuotas } from "@/components/ShopQuotas";
-import { useCan } from "@/components/Permissions";
-
+/** Shop Quotas is a tab on the Quotas page now; old bookmarks still work. */
 export default function ShopQuotasPage() {
-  const allowed = useCan();
-  return <ShopQuotas canEdit={allowed("shopquotas.edit")} />;
+  redirect("/dfc/quotas");
 }

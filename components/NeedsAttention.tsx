@@ -20,6 +20,8 @@ import {
 import { ConfirmDialog } from "@/components/Modal";
 import { UserForm, type District, type Zone } from "@/components/UserForm";
 import { useCan } from "@/components/Permissions";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import { fmtDate } from "@/lib/format";
 import type { Profile, Role } from "@/lib/types";
 
@@ -80,6 +82,8 @@ export function NeedsAttention({
 
   const [tab, setTab] = useState<"details" | "zones">("details");
   const [zoneF, setZoneF] = useState("all");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
   const [q, setQ] = useState("");
 
   const [editing, setEditing] = useState<Profile | null>(null);
@@ -117,17 +121,21 @@ export function NeedsAttention({
   const needle = q.trim().toLowerCase();
   const matches = (hay: string) => !needle || hay.toLowerCase().includes(needle);
 
-  const shopsShown = shops.filter((u) =>
+  const allDistricts = districtsOf([...shops, ...questions]);
+  const shopsIn = shops.filter((u) => divs.matches(division, u.district));
+  const questionsIn = questions.filter((s) => divs.matches(division, s.district));
+
+  const shopsShown = shopsIn.filter((u) =>
     (zoneF === "all" || u.zone === zoneF) &&
     matches(`${u.full_name} ${u.shop_name ?? ""} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.address ?? ""}`));
 
-  const questionsShown = questions.filter((s) =>
+  const questionsShown = questionsIn.filter((s) =>
     (zoneF === "all" || s.suggested_zone === zoneF || s.zone_now === zoneF) &&
     matches(`${s.full_name} ${s.shop_name ?? ""} ${s.phone ?? ""} ${s.cnic ?? ""}`));
 
   const zoneOptions = Array.from(new Set([
-    ...shops.map((u) => u.zone),
-    ...questions.flatMap((s) => [s.suggested_zone, s.zone_now]),
+    ...shopsIn.map((u) => u.zone),
+    ...questionsIn.flatMap((s) => [s.suggested_zone, s.zone_now]),
   ].filter(Boolean) as string[])).sort((a, b) =>
     a.localeCompare(b, undefined, { numeric: true }));
 
@@ -170,9 +178,9 @@ export function NeedsAttention({
       {/* the two lists, as large tabs that carry their own counts */}
       <div className="mb-4 grid gap-3 sm:grid-cols-2">
         {([
-          { key: "details", label: "Missing details", n: shops.length,
+          { key: "details", label: "Missing details", n: shopsIn.length,
             hint: "Licence number, map pin or zone not filled in yet" },
-          { key: "zones", label: "Zone to check", n: questions.length,
+          { key: "zones", label: "Zone to check", n: questionsIn.length,
             hint: "An imported list gives a different zone" },
         ] as const).map((t) => {
           const on = tab === t.key;
@@ -198,10 +206,12 @@ export function NeedsAttention({
       </div>
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Search">
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="shop / name / phone / licence" />
           </Field>
+          <DivisionFilter divs={divs} districts={allDistricts} value={division}
+            onChange={(v) => { setDivision(v); setZoneF("all"); }} />
           <Field label="Zone">
             <Select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
               <option value="all">All zones</option>
@@ -220,7 +230,7 @@ export function NeedsAttention({
 
       {tab === "details" ? (
         shopsShown.length === 0 ? (
-          <Card><EmptyState>{shops.length ? "No shop matches this search." : "Every shop has its details. 🎉"}</EmptyState></Card>
+          <Card><EmptyState>{shopsIn.length ? "No shop matches this search." : "Every shop has its details. 🎉"}</EmptyState></Card>
         ) : (
           <Card>
             <TableWrap>
@@ -260,7 +270,7 @@ export function NeedsAttention({
           </Card>
         )
       ) : questionsShown.length === 0 ? (
-        <Card><EmptyState>{questions.length ? "No shop matches this search." : "No zones waiting to be checked."}</EmptyState></Card>
+        <Card><EmptyState>{questionsIn.length ? "No shop matches this search." : "No zones waiting to be checked."}</EmptyState></Card>
       ) : (
         <Card>
           <TableWrap>

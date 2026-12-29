@@ -10,7 +10,7 @@ export default function AdminHome() {
         subtitle="Whole-system control — people, districts, zones and analytics everywhere."
       />
 
-      <Dashboard show={["district", "zone", "surveyor"]} />
+      <Dashboard showSurveyors />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <ActionCard href="/admin/users" emoji="👥" title="Users"

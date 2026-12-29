@@ -18,6 +18,8 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { useDivisions } from "@/lib/divisions";
 import { fmtDateTime } from "@/lib/format";
 
 type Caps = { q10: number | null; q15: number | null; q20: number | null };
@@ -50,6 +52,8 @@ export function ShopQuotas({ canEdit }: { canEdit: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [editing, setEditing] = useState<SpecialRow | "new" | null>(null);
   const [search, setSearch] = useState("");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("get_shop_quotas");
@@ -61,7 +65,8 @@ export function ShopQuotas({ canEdit }: { canEdit: boolean }) {
   if (!data) return err ? <Alert tone="error">{err}</Alert> : <Spinner />;
 
   const q = search.trim().toLowerCase();
-  const specials = data.special.filter((s) =>
+  const inDivision = data.special.filter((s) => divs.matches(division, s.district));
+  const specials = inDivision.filter((s) =>
     !q || [s.shop_name, s.full_name, s.phone, s.zone].some((x) => (x ?? "").toLowerCase().includes(q)));
 
   return (
@@ -73,8 +78,12 @@ export function ShopQuotas({ canEdit }: { canEdit: boolean }) {
       {msg && <div className="mb-4"><Alert tone="success">{msg}</Alert></div>}
       {err && <div className="mb-4"><Alert tone="error">{err}</Alert></div>}
 
+      <div className="mb-4 max-w-xs empty:hidden">
+        <DivisionFilter divs={divs} districts={data.districts} value={division} onChange={setDivision} />
+      </div>
+
       <div className="mb-6 grid gap-4 md:grid-cols-2">
-        {data.districts.map((d) => (
+        {data.districts.filter((d) => divs.matches(division, d)).map((d) => (
           <DefaultCard
             key={d}
             district={d}
@@ -89,7 +98,7 @@ export function ShopQuotas({ canEdit }: { canEdit: boolean }) {
       <Card>
         <CardHeader
           title="Special shops"
-          subtitle={`${data.special.length} shop${data.special.length === 1 ? "" : "s"} with their own quota`}
+          subtitle={`${inDivision.length} shop${inDivision.length === 1 ? "" : "s"} with their own quota`}
           action={canEdit ? <Button size="sm" onClick={() => setEditing("new")}>+ Add special shop</Button> : undefined}
         />
         <div className="px-5 pb-3">
@@ -97,7 +106,7 @@ export function ShopQuotas({ canEdit }: { canEdit: boolean }) {
         </div>
         {specials.length === 0 ? (
           <div className="px-5 py-8 text-center text-sm text-gray-500">
-            {data.special.length === 0 ? "No special shops yet. Every shop uses the district quota." : "No match."}
+            {inDivision.length === 0 ? "No special shops yet. Every shop uses the district quota." : "No match."}
           </div>
         ) : (
           <TableWrap>

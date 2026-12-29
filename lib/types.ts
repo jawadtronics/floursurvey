@@ -68,6 +68,8 @@ export interface Profile {
   created_by_name?: string | null;
   can_reactivate?: boolean;
   supervision_districts?: string[] | null;
+  /** Supervisors only: whole divisions, on top of the districts above. */
+  supervision_divisions?: string[] | null;
   visitor_any_date?: boolean;
   /** Shop created from an advance upload: still missing zone / licence / pin. */
   needs_details?: boolean;

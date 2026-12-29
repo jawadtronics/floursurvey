@@ -205,15 +205,26 @@ export function GroupedBarChart({
           <div className="flex px-2" style={{ gap: GROUP_GAP }}>
             {groups.map((g) => (
               <div key={g.name} className="flex-1 pt-1.5 text-center" style={{ minWidth: groupWidth, width: groupWidth }}>
-                <span
-                  title={g.name}
-                  className={cn(
-                    "block break-words text-xs leading-tight",
-                    picked === g.name ? "font-semibold text-emerald-700" : "text-gray-600"
-                  )}
-                >
-                  {g.name}
-                </span>
+                {onPick ? (
+                  <button
+                    type="button"
+                    title={`Open ${g.name}`}
+                    onClick={() => onPick(g.name)}
+                    className="block w-full break-words text-xs font-medium leading-tight text-gray-700 hover:text-emerald-700 hover:underline"
+                  >
+                    {g.name}
+                  </button>
+                ) : (
+                  <span
+                    title={g.name}
+                    className={cn(
+                      "block break-words text-xs leading-tight",
+                      picked === g.name ? "font-semibold text-emerald-700" : "text-gray-600"
+                    )}
+                  >
+                    {g.name}
+                  </span>
+                )}
                 {renderSubLabel && renderSubLabel(g.name)}
               </div>
             ))}

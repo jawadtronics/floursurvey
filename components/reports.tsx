@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { fetchAll } from "@/lib/fetchAll";
+import { DivisionFilter } from "@/components/DivisionFilter";
+import { districtsOf, useDivisions } from "@/lib/divisions";
 import {
   Alert,
   Badge,
@@ -617,6 +619,8 @@ export function LedgerReport({ canDispute = false }: { canDispute?: boolean }) {
   const [mill, setMill] = useState("all");
   const [status, setStatus] = useState("all");
   const [q, setQ] = useState("");
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
 
   const load = useCallback(async () => {
     const all = await fetchAll<LedgerRow>(supabase, "v_ledger", ["line_id"]);
@@ -627,10 +631,12 @@ export function LedgerReport({ canDispute = false }: { canDispute?: boolean }) {
 
   if (!rows) return <Spinner />;
 
-  const zones = Array.from(new Set(rows.map((r) => r.zone).filter(Boolean))) as string[];
-  const mills = Array.from(new Set(rows.map((r) => r.mill_name))).sort();
+  const districts = districtsOf(rows);
+  const inDivision = rows.filter((r) => divs.matches(division, r.district));
+  const zones = Array.from(new Set(inDivision.map((r) => r.zone).filter(Boolean))) as string[];
+  const mills = Array.from(new Set(inDivision.map((r) => r.mill_name))).sort();
 
-  const filtered = rows.filter((r) => {
+  const filtered = inDivision.filter((r) => {
     if (from && r.issue_date < from) return false;
     if (to && r.issue_date > to) return false;
     if (zone !== "all" && r.zone !== zone) return false;
@@ -658,10 +664,12 @@ export function LedgerReport({ canDispute = false }: { canDispute?: boolean }) {
   return (
     <div>
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 md:grid-cols-6">
+        <div className="grid gap-3 md:grid-cols-4 lg:grid-cols-7">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="shop / truck / mill" /></Field>
           <Field label="From date"><Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
           <Field label="To date"><Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+          <DivisionFilter divs={divs} districts={districts} value={division}
+            onChange={(v) => { setDivision(v); setZone("all"); setMill("all"); }} />
           <Field label="Zone">
             <Select value={zone} onChange={(e) => setZone(e.target.value)}>
               <option value="all">All</option>
@@ -758,6 +766,8 @@ export function LedgerReport({ canDispute = false }: { canDispute?: boolean }) {
 export function MissedSurveysReport({ canFill = false }: { canFill?: boolean }) {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<MissedSurvey[] | null>(null);
+  const divs = useDivisions();
+  const [division, setDivision] = useState("all");
   const [active, setActive] = useState<MissedSurvey | null>(null);
   const load = useCallback(async () => {
     const all = await fetchAll<MissedSurvey>(supabase, "v_missed_surveys", ["shopkeeper_id"]);
@@ -766,23 +776,27 @@ export function MissedSurveysReport({ canFill = false }: { canFill?: boolean }) 
   }, [supabase]);
   useEffect(() => { load(); }, [load]);
   if (!rows) return <Spinner />;
+  const shown = rows.filter((r) => divs.matches(division, r.district));
 
   function exportCsv() {
     downloadCsv("missed_surveys.csv", [
       ["Shop", "Shopkeeper", "Latitude", "Longitude", "Zone", "District", "Assigned surveyor", "Missed days", "Missed bags", "Oldest expected date"],
-      ...rows!.map((r) => [r.shop_name, r.shopkeeper_name, r.latitude, r.longitude, r.zone, r.district, r.surveyor_name, r.missed_lines, r.missed_bags, r.oldest_issue_date]),
+      ...shown.map((r) => [r.shop_name, r.shopkeeper_name, r.latitude, r.longitude, r.zone, r.district, r.surveyor_name, r.missed_lines, r.missed_bags, r.oldest_issue_date]),
     ]);
   }
 
   return (
     <div>
+      <div className="mb-4 max-w-xs empty:hidden">
+        <DivisionFilter divs={divs} districts={districtsOf(rows)} value={division} onChange={setDivision} />
+      </div>
       <div className="mb-2 flex items-center justify-between">
         <span className="text-sm text-gray-500">
-          {rows.length} shop(s) where flour was expected but the 8am–8pm survey window closed unvisited
+          {shown.length} shop(s) where flour was expected but the 8am–8pm survey window closed unvisited
         </span>
         <ExportButton onClick={exportCsv} />
       </div>
-      {rows.length === 0 ? <EmptyState>No missed surveys. 🎉</EmptyState> : (
+      {shown.length === 0 ? <EmptyState>No missed surveys. 🎉</EmptyState> : (
         <Card>
           <TableWrap>
             <thead><tr>
@@ -791,7 +805,7 @@ export function MissedSurveysReport({ canFill = false }: { canFill?: boolean }) 
               {canFill && <Th></Th>}
             </tr></thead>
             <tbody>
-              {rows.map((r) => (
+              {shown.map((r) => (
                 <tr key={r.shopkeeper_id} className="bg-amber-50/40">
                   <Td className="font-medium">
                     <ShopLink name={r.shop_name ?? r.shopkeeper_name} lat={r.latitude} lng={r.longitude} />

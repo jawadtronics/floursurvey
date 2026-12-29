@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, EmptyState, Spinner } from "@/components/ui";
 import { GroupedBarChart, type BarGroup } from "@/components/BarChart";
-import type { DashFilters } from "@/lib/filters";
+import type { DashFilters, DistrictTest } from "@/lib/filters";
 
 interface MillTotal {
   mill_id: string;
@@ -20,10 +20,10 @@ const SERIES = [
 ];
 
 /**
- * Required Flour vs Flour Issued per mill, in kg — the same figures as the
+ * Required Flour vs Supplies Issued By Mills, per mill, in kg — the same figures as the
  * Mill Quotas page, summed across the dashboard's date window.
  */
-export function MillFlourChart({ filters }: { filters: DashFilters }) {
+export function MillFlourChart({ filters, inArea }: { filters: DashFilters; inArea: DistrictTest }) {
   const supabase = useMemo(() => createClient(), []);
   const [rows, setRows] = useState<MillTotal[] | null>(null);
 
@@ -39,7 +39,7 @@ export function MillFlourChart({ filters }: { filters: DashFilters }) {
   }, [supabase, filters.from, filters.to]);
 
   const scoped = (rows ?? []).filter((r) => {
-    if (filters.district !== "all" && r.district !== filters.district) return false;
+    if (!inArea(r.district)) return false;
     if (filters.mill !== "all" && r.mill_name !== filters.mill) return false;
     return true;
   });
@@ -60,7 +60,7 @@ export function MillFlourChart({ filters }: { filters: DashFilters }) {
     <Card className="p-5">
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className="text-lg">🏭</span>
-        <h3 className="font-semibold text-gray-900">Required Flour vs Flour Issued</h3>
+        <h3 className="font-semibold text-gray-900">Required Flour vs Supplies Issued By Mills</h3>
         <span className="ml-auto text-xs text-gray-400">kg · 10 kg and 20 kg bags only</span>
       </div>
 
