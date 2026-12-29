@@ -3,6 +3,7 @@
 import { PageHeader } from "@/components/ui";
 import { Tabs } from "@/components/Tabs";
 import { LedgerReport, MissedSurveysReport } from "@/components/reports";
+import { MillShopReport } from "@/components/MillShopReport";
 import { useCan } from "@/components/Permissions";
 
 export default function SupervisorReports() {
@@ -12,6 +13,12 @@ export default function SupervisorReports() {
       id: "ledger",
       label: "All Deliveries",
       content: <LedgerReport canDispute={allowed("disputes.manage")} />,
+    },
+    // Same deliveries as the ledger, grouped, so it follows the same permission.
+    allowed("panel.ledger") && {
+      id: "mill-shop",
+      label: "Mills & Shopkeepers",
+      content: <MillShopReport />,
     },
     allowed("panel.missed") && {
       id: "missed",

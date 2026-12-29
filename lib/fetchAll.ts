@@ -18,13 +18,16 @@ export async function fetchAll<T>(
   supabase: SupabaseClient,
   view: string,
   orderBy: string[],
-  columns = "*"
+  columns = "*",
+  /** Only rows whose `column` falls between two dates (inclusive). */
+  range?: { column: string; from: string; to: string }
 ): Promise<T[]> {
   const page = async (n: number, withCount = false) => {
     let q = supabase
       .from(view)
       .select(columns, withCount ? { count: "exact" } : undefined)
       .range(n * PAGE, n * PAGE + PAGE - 1);
+    if (range) q = q.gte(range.column, range.from).lte(range.column, range.to);
     for (const col of orderBy) q = q.order(col, { ascending: true });
     const { data, error, count } = await q;
     if (error) throw error;
