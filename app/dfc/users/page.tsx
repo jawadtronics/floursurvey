@@ -83,10 +83,10 @@ export default function ManageUsersPage() {
         ? "https://www.google.com/maps?q=" + u.latitude + "," + u.longitude
         : "";
     downloadCsv("users_" + new Date().toISOString().slice(0, 10) + ".csv", [
-      ["Name", "Role", "District", "Zone", "Licence / CNIC", "Phone", "Shop name",
+      ["Name", "Role", "District", "Zone", "Tehsil", "Licence / CNIC", "Phone", "Shop name",
        "Address", "Latitude", "Longitude", "Map link", "Status", "Created", "Created by"],
       ...filtered.map((u) => [
-        u.full_name, ROLE_LABEL[u.role], u.district ?? "", zoneList(u).join(" | "), u.cnic ?? "",
+        u.full_name, ROLE_LABEL[u.role], u.district ?? "", zoneList(u).join(" | "), u.tehsil ?? "", u.cnic ?? "",
         u.phone ?? "", u.shop_name ?? "", u.address ?? "",
         u.latitude ?? "", u.longitude ?? "", maps(u),
         u.is_active ? "Active" : "Inactive", fmtDate(u.created_at), u.created_by_name ?? "",
@@ -179,7 +179,7 @@ export default function ManageUsersPage() {
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Name</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th>
+              <Th>Name</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
               <Th>Phone</Th><Th>Licence / CNIC</Th><Th>Status</Th><Th>Created</Th><Th></Th>
             </tr></thead>
             <tbody>
@@ -197,6 +197,7 @@ export default function ManageUsersPage() {
                   <Td>{ROLE_LABEL[u.role]}</Td>
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
+                  <Td>{u.tehsil ?? "—"}</Td>
                   <Td>{u.phone ?? "—"}</Td>
                   <Td className="text-gray-500">{u.cnic ?? "—"}</Td>
                   <Td>{u.is_active ? <Badge color="green">Active</Badge> : <InactiveBadge reason={u.deactivation_reason} />}</Td>

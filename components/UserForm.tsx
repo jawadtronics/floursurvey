@@ -176,6 +176,12 @@ export interface District {
 
 const onlyDigits = (s: string) => [...s].filter((c) => c >= "0" && c <= "9").join("");
 
+/** Offered as suggestions; other districts type theirs. */
+const LAHORE_TEHSILS = [
+  "Allama Iqbal", "Lahore Cantt", "Lahore City", "Model Town", "Nishtar",
+  "Raiwind", "Ravi", "Saddar", "Shalimar", "Wagah",
+];
+
 export function UserForm({
   districts,
   zones,
@@ -211,6 +217,7 @@ export function UserForm({
   const [phone, setPhone] = useState(editing?.phone ?? "");
   const [shopName, setShopName] = useState(editing?.shop_name ?? "");
   const [address, setAddress] = useState(editing?.address ?? "");
+  const [tehsil, setTehsil] = useState(editing?.tehsil ?? "");
   const [lat, setLat] = useState<number | null>(editing?.latitude ?? null);
   const [lng, setLng] = useState<number | null>(editing?.longitude ?? null);
   const [canReactivate, setCanReactivate] = useState<boolean>(editing?.can_reactivate ?? false);
@@ -376,6 +383,15 @@ export function UserForm({
       if (error) {
         setSaving(false);
         setErr(`The account was saved, but its divisions were not: ${error.message}. Press Save to try again.`);
+        return;
+      }
+    }
+    // Tehsil too is saved on its own, and only when it changed.
+    if (isShop && tehsil.trim() !== (editing?.tehsil ?? "")) {
+      const { error } = await supabase.rpc("admin_set_tehsil", { p_id: savedId, p_tehsil: tehsil });
+      if (error) {
+        setSaving(false);
+        setErr(`The shop was saved, but its tehsil was not: ${error.message}. Press Save to try again.`);
         return;
       }
     }
@@ -571,6 +587,15 @@ export function UserForm({
         {isShop && (
           <Field label="Address" hint="Street / area of the shop">
             <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. Shop 12, Main Boulevard, Model Town" />
+          </Field>
+        )}
+
+        {isShop && (
+          <Field label="Tehsil" hint="Choose from the list or type it">
+            <Input list="tehsil-names" value={tehsil} maxLength={80} onChange={(e) => setTehsil(e.target.value)} />
+            <datalist id="tehsil-names">
+              {(effDistrict === "Lahore" ? LAHORE_TEHSILS : []).map((t) => <option key={t} value={t} />)}
+            </datalist>
           </Field>
         )}
 

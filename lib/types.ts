@@ -63,6 +63,8 @@ export interface Profile {
   latitude: number | null;
   longitude: number | null;
   address: string | null;
+  /** Shopkeepers only. */
+  tehsil?: string | null;
   is_active: boolean;
   created_at: string;
   created_by_name?: string | null;
@@ -285,6 +287,7 @@ export interface AdvanceRow {
   bags_10: number; bags_15: number; bags_20: number; total_bags: number;
   issued_10: number; issued_15: number; issued_20: number; issued_bags: number;
   var_10: number; var_15: number; var_20: number;
+  tehsil?: string | null;
 }
 
 export interface ProfileNote {
@@ -362,6 +365,7 @@ export interface PublicRow {
   shopkeeper_name: string;
   shop_name: string | null;
   shop_address: string | null;
+  tehsil?: string | null;
   phone: string | null;
   shop_latitude: number | null;
   shop_longitude: number | null;

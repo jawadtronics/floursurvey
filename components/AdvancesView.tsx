@@ -95,22 +95,22 @@ export function AdvancesView({
   function exportCsv() {
     if (visitor) {
       downloadCsv("expected_advances.csv", [
-        ["Supply date", "Mill", "District", "Shopkeeper", "Address", "Cell number", "Shop", "Latitude", "Longitude", "Zone",
+        ["Supply date", "Mill", "District", "Shopkeeper", "Address", "Cell number", "Shop", "Latitude", "Longitude", "Zone", "Tehsil",
          "Exp 10", "Exp 15", "Exp 20"],
         ...filtered.map((r) => [
           r.supply_date, r.mill_name, r.district, r.shopkeeper_name, r.shop_address ?? "", r.phone ?? "",
-          r.shop_name, r.shop_latitude, r.shop_longitude, r.zone,
+          r.shop_name, r.shop_latitude, r.shop_longitude, r.zone, r.tehsil ?? "",
           r.bags_10, r.bags_15, r.bags_20,
         ]),
       ]);
       return;
     }
     downloadCsv("expected_advances.csv", [
-      ["Shopkeeper Name", "Shop Name", "Shop Address", "Zone", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
+      ["Shopkeeper Name", "Shop Name", "Shop Address", "Zone", "Tehsil", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
        "Flour Mill Name", "Flour Mill Representative Cell Number",
        "Quantity of 10 KG Bags", "Quantity of 15 KG Bags", "Quantity of 20 KG Bags"],
       ...filtered.map((r) => [
-        r.shopkeeper_name, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.zone, r.phone,
+        r.shopkeeper_name, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.zone, r.tehsil ?? "", r.phone,
         r.shop_longitude, r.shop_latitude,
         r.mill_name, r.mill_phone ?? "",
         r.bags_10, r.bags_15, r.bags_20,
@@ -221,7 +221,7 @@ export function AdvancesView({
                   {visitor ? (
                     <>
                       <thead><tr>
-                        <Th>Shopkeeper</Th><Th>Address</Th><Th>Cell number</Th><Th>Shop</Th><Th>Zone</Th>
+                        <Th>Shopkeeper</Th><Th>Address</Th><Th>Cell number</Th><Th>Shop</Th><Th>Zone</Th><Th>Tehsil</Th>
                         <Th className="text-center">Expected (10/15/20)</Th>
                         <Th>Progress</Th>
                       </tr></thead>
@@ -235,6 +235,7 @@ export function AdvancesView({
                               <ShopLink name={r.shop_name ?? "—"} lat={r.shop_latitude} lng={r.shop_longitude} />
                             </Td>
                             <Td>{r.zone}</Td>
+                            <Td>{r.tehsil ?? "—"}</Td>
                             <Td className="text-center text-xs text-gray-600">{r.bags_10} / {r.bags_15} / {r.bags_20}</Td>
                             <Td>
                               {r.issued_bags >= r.total_bags && r.total_bags > 0
@@ -250,7 +251,7 @@ export function AdvancesView({
                   ) : (
                     <>
                       <thead><tr>
-                        <Th>Shopkeeper</Th><Th>Shop</Th><Th>Zone</Th>
+                        <Th>Shopkeeper</Th><Th>Shop</Th><Th>Zone</Th><Th>Tehsil</Th>
                         <Th className="text-center">Expected (10/15/20)</Th>
                         <Th className="text-center">Issued (10/15/20)</Th>
                         <Th className="text-center">Variance (10/15/20)</Th>
@@ -265,6 +266,7 @@ export function AdvancesView({
                               <ShopLink name={r.shop_name ?? "—"} lat={r.shop_latitude} lng={r.shop_longitude} />
                             </Td>
                             <Td>{r.zone}</Td>
+                            <Td>{r.tehsil ?? "—"}</Td>
                             <Td className="text-center text-xs text-gray-600">{r.bags_10} / {r.bags_15} / {r.bags_20}</Td>
                             <Td className="text-center text-xs font-semibold text-emerald-700">
                               {r.issued_10} / {r.issued_15} / {r.issued_20}

@@ -104,7 +104,7 @@ export default function AdminUsersPage() {
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th>
+              <Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
               <Th>Phone</Th><Th>Status</Th><Th>Created</Th><Th></Th>
             </tr></thead>
             <tbody>
@@ -128,6 +128,7 @@ export default function AdminUsersPage() {
                   </Td>
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
+                  <Td>{u.tehsil ?? "—"}</Td>
                   <Td>{u.phone ?? "—"}</Td>
                   <Td>{u.is_active ? <Badge color="green">Active</Badge> : <InactiveBadge reason={u.deactivation_reason} />}</Td>
                   <Td className="text-gray-500">{fmtDate(u.created_at)}</Td>

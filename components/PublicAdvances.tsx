@@ -306,10 +306,10 @@ export function PublicAdvances({ token }: { token: string }) {
 
   function exportCsv() {
     downloadCsv(`expected_advances_${date}.csv`, [
-      ["Supply date", "Zone", "District", "Shop", "Cell number", "Address", "Flour mill",
+      ["Supply date", "Zone", "Tehsil", "District", "Shop", "Cell number", "Address", "Flour mill",
        "Expected 10", "Expected 15", "Expected 20", "Survey photo"],
       ...filtered.map((r) => [
-        date, r.zone ?? "", r.district ?? "", shopLabel(r), r.phone ?? "",
+        date, r.zone ?? "", r.tehsil ?? "", r.district ?? "", shopLabel(r), r.phone ?? "",
         r.shop_address ?? "", r.mill_name,
         r.bags_10, r.bags_15, r.bags_20,
         r.survey_photo ?? "",
@@ -487,7 +487,7 @@ export function PublicAdvances({ token }: { token: string }) {
                 </div>
                 <TableWrap>
                   <thead><tr>
-                    <Th>Shop</Th><Th>Cell number</Th><Th>Address</Th><Th>Flour mill</Th>
+                    <Th>Shop</Th><Th>Cell number</Th><Th>Address</Th><Th>Tehsil</Th><Th>Flour mill</Th>
                     <Th className="text-center">Expected (10/15/20)</Th>
                     <Th>Survey</Th>
                   </tr></thead>
@@ -504,6 +504,7 @@ export function PublicAdvances({ token }: { token: string }) {
                             ) : "—"}
                           </Td>
                           <Td className="text-gray-600">{r.shop_address ?? "—"}</Td>
+                          <Td className="text-gray-600">{r.tehsil ?? "—"}</Td>
                           <Td className="text-gray-600">{r.mill_name}</Td>
                           <Td className="text-center text-xs text-gray-600">
                             {r.bags_10} / {r.bags_15} / {r.bags_20}
