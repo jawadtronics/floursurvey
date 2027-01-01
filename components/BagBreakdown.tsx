@@ -30,21 +30,24 @@ function expectedOf(a: AdvanceRow, s: Size) {
 /**
  * Bag Size Breakdown — a grouped bar chart comparing, for each bag size, what
  * was Expected (from the mill's advance), Issued (dispatched) and Surveyed
- * (declared on the ground). Clicking any bar drills into the rows behind it.
+ * (declared on the ground). DFC and Supervisor homes leave Issued out. Clicking any bar drills into the rows behind it.
  */
 export function BagBreakdown({
   lines,
   surveys,
   advances,
+  showIssued = true,
 }: {
   /** All three arrays arrive already filtered by the Dashboard, so this
    *  component cannot disagree with the other charts on the page. */
   lines: EffectiveLine[];
   surveys: SurveyRow[];
   advances: AdvanceRow[];
+  showIssued?: boolean;
 }) {
   const [pick, setPick] = useState<{ size: Size; metric: Metric } | null>(null);
 
+  const series = showIssued ? SERIES : SERIES.filter((s) => s.key !== "issued");
   const issuedRows = lines;
   const surveyRows = surveys;
   const advanceRows = advances;
@@ -63,7 +66,7 @@ export function BagBreakdown({
     issued: groups.reduce((a, g) => a + g.values.issued, 0),
     surveyed: groups.reduce((a, g) => a + g.values.surveyed, 0),
   };
-  const grand = totals.expected + totals.issued + totals.surveyed;
+  const grand = totals.expected + (showIssued ? totals.issued : 0) + totals.surveyed;
 
   // ---- drill-down -----------------------------------------------------
   const size = pick?.size ?? null;
@@ -116,7 +119,7 @@ export function BagBreakdown({
         <>
           <GroupedBarChart
             groups={groups}
-            series={SERIES}
+            series={series}
             xLabel="Bag size"
             yLabel="Bags"
             height={240}
@@ -129,7 +132,7 @@ export function BagBreakdown({
           />
           <div className="mt-3 flex flex-wrap justify-center gap-4 text-xs text-gray-500">
             <span>Expected <strong className="text-gray-800">{totals.expected.toLocaleString()}</strong></span>
-            <span>Issued <strong className="text-gray-800">{totals.issued.toLocaleString()}</strong></span>
+            {showIssued && <span>Issued <strong className="text-gray-800">{totals.issued.toLocaleString()}</strong></span>}
             <span>Surveyed <strong className="text-gray-800">{totals.surveyed.toLocaleString()}</strong></span>
           </div>
         </>

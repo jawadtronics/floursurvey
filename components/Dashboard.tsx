@@ -48,12 +48,15 @@ export function Dashboard({
   showExpected = true,
   showBags = true,
   showMills = true,
+  showIssuedBags = true,
   showSurveyors = false,
   lockUntilDistrict = false,
 }: {
   showExpected?: boolean;
   showBags?: boolean;
   showMills?: boolean;
+  /** The Issued bar in the bag size breakdown. */
+  showIssuedBags?: boolean;
   /** Surveyor ranking on the dashboard itself (Super Admin). */
   showSurveyors?: boolean;
   /** Zone and Flour mill can only be picked once one district is chosen. */
@@ -270,13 +273,13 @@ export function Dashboard({
 
       {showBags && (
         <div className="mb-6">
-          <BagBreakdown lines={fLines} surveys={fSurveys} advances={fAdvances} />
+          <BagBreakdown lines={fLines} surveys={fSurveys} advances={fAdvances} showIssued={showIssuedBags} />
         </div>
       )}
 
       {showMills && (
         <div className="mb-6">
-          <MillFlourChart filters={f} inArea={inArea} />
+          <MillFlourChart filters={f} inArea={inArea} advances={advances} />
         </div>
       )}
 

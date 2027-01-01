@@ -19,6 +19,7 @@ export default function SupervisorOverview() {
         showExpected={allowed("panel.district") || allowed("panel.zone")}
         lockUntilDistrict
         showBags={allowed("panel.bags")}
+        showIssuedBags={false}
         showMills={allowed("panel.mills")}
       />
     </div>

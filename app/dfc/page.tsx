@@ -16,6 +16,7 @@ export default async function DfcHome() {
       <Dashboard
         showExpected={can(profile, "panel.zone")}
         showBags={can(profile, "panel.bags")}
+        showIssuedBags={false}
         showMills={can(profile, "panel.mills")}
       />
     </div>
