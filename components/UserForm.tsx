@@ -7,7 +7,8 @@ import { Modal } from "@/components/Modal";
 import { MapPicker } from "@/components/MapPicker";
 import { useDivisions } from "@/lib/divisions";
 import { fmtDateTime } from "@/lib/format";
-import { ROLE_LABEL, zoneList, type Profile, type ProfileNote, type Role } from "@/lib/types";
+import { ROLE_LABEL, zoneList, type Profile, type ProfileNote, type Role, type ShopCategory } from "@/lib/types";
+import { CATEGORY_LABEL, SHOP_CATEGORIES } from "@/lib/shopCategory";
 import { allPermissions, groupsFor, type PermRole } from "@/lib/permissions";
 
 /**
@@ -188,6 +189,7 @@ export function UserForm({
   editing,
   allowedRoles,
   lockedDistrict,
+  fixedCategory,
   onClose,
   onSaved,
 }: {
@@ -196,6 +198,8 @@ export function UserForm({
   editing: Profile | null;
   allowedRoles: Role[];
   lockedDistrict?: string;
+  /** A Tandoor Adder registers only this category; the database sets it. */
+  fixedCategory?: ShopCategory;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -218,6 +222,7 @@ export function UserForm({
   const [shopName, setShopName] = useState(editing?.shop_name ?? "");
   const [address, setAddress] = useState(editing?.address ?? "");
   const [tehsil, setTehsil] = useState(editing?.tehsil ?? "");
+  const [category, setCategory] = useState<ShopCategory>(fixedCategory ?? editing?.shop_category ?? "normal");
   const [lat, setLat] = useState<number | null>(editing?.latitude ?? null);
   const [lng, setLng] = useState<number | null>(editing?.longitude ?? null);
   const [canReactivate, setCanReactivate] = useState<boolean>(editing?.can_reactivate ?? false);
@@ -256,7 +261,7 @@ export function UserForm({
   const isVisitor = role === "visitor";
   // Shopkeepers have no dashboard, so they get no sign-in credentials.
   const needsLogin = !isShop;
-  const isField = role === "flour_mill" || role === "shopkeeper" || role === "survey";
+  const isField = role === "flour_mill" || role === "tandoor_adder" || role === "shopkeeper" || role === "survey";
   const isSurvey = role === "survey";
   const needsZone = role === "shopkeeper" || role === "survey";
   const needsDistrict = isField || role === "dfc";
@@ -395,12 +400,21 @@ export function UserForm({
         return;
       }
     }
+    // So is the category.
+    if (isShop && !fixedCategory && category !== (editing?.shop_category ?? "normal")) {
+      const { error } = await supabase.rpc("admin_set_shop_category", { p_id: savedId, p_category: category });
+      if (error) {
+        setSaving(false);
+        setErr(`The shop was saved, but its category was not: ${error.message}. Press Save to try again.`);
+        return;
+      }
+    }
     setSaving(false);
     onSaved();
   }
 
   return (
-    <Modal open onClose={onClose} size="lg" title={isEdit ? `Edit ${editing?.full_name}` : "Register New User"}>
+    <Modal open onClose={onClose} size="lg" title={isEdit ? `Edit ${editing?.full_name}` : fixedCategory ? `Register ${CATEGORY_LABEL[fixedCategory]}` : "Register New User"}>
       <div className="space-y-4">
         {canChangeRole && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -441,7 +455,7 @@ export function UserForm({
           </Alert>
         )}
 
-        {!isEdit && (
+        {!isEdit && allowedRoles.length > 1 && (
           <Field label="Role" required>
             <Select
               value={role}
@@ -596,6 +610,18 @@ export function UserForm({
             <datalist id="tehsil-names">
               {(effDistrict === "Lahore" ? LAHORE_TEHSILS : []).map((t) => <option key={t} value={t} />)}
             </datalist>
+          </Field>
+        )}
+
+        {isShop && (
+          <Field label="Shop category" required>
+            {fixedCategory ? (
+              <Input value={CATEGORY_LABEL[fixedCategory]} disabled />
+            ) : (
+              <Select value={category} onChange={(e) => setCategory(e.target.value as ShopCategory)}>
+                {SHOP_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+              </Select>
+            )}
           </Field>
         )}
 

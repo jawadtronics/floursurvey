@@ -289,6 +289,7 @@ function AddShopkeeperModal({
     setVerifying(false);
     if (error) { setErr(error.message); return; }
     const hit = (data as ShopLookup[] | null)?.[0];
+    if (hit?.not_tandoor) { setErr("This shop is not registered as a tandoor. You can only supply tandoors."); return; }
     if (!hit?.found) { setNotFound(true); return; }
     if (existing.includes(hit.shopkeeper_id!)) { setErr("This shopkeeper is already on this advance."); return; }
     setFound(hit);

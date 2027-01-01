@@ -24,6 +24,8 @@ import { useCan } from "@/components/Permissions";
 import { DivisionFilter } from "@/components/DivisionFilter";
 import { districtsOf, useDivisions } from "@/lib/divisions";
 import { downloadCsv, fmtDate } from "@/lib/format";
+import { CategoryFilter } from "@/components/CategoryFilter";
+import { matchesCategory, userCategory } from "@/lib/shopCategory";
 import { ROLE_LABEL, zoneLabel, zoneList, type Profile } from "@/lib/types";
 
 export default function SupervisorUsers() {
@@ -31,6 +33,7 @@ export default function SupervisorUsers() {
   const [users, setUsers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [roleF, setRoleF] = useState("all");
+  const [catF, setCatF] = useState("all");
   const [zoneF, setZoneF] = useState("all");
   const [q, setQ] = useState("");
   const divs = useDivisions();
@@ -85,6 +88,7 @@ export default function SupervisorUsers() {
   const filtered = users.filter((u) => {
     if (division !== "all" && (!u.district || divs.of(u.district) !== division)) return false;
     if (roleF !== "all" && u.role !== roleF) return false;
+    if (catF !== "all" && (u.role !== "shopkeeper" || !matchesCategory(catF, u.shop_category))) return false;
     if (zoneF !== "all" && !zoneList(u).includes(zoneF)) return false;
     if (q && !`${u.full_name} ${u.phone ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
       return false;
@@ -97,10 +101,10 @@ export default function SupervisorUsers() {
         ? "https://www.google.com/maps?q=" + u.latitude + "," + u.longitude
         : "";
     downloadCsv("users_" + new Date().toISOString().slice(0, 10) + ".csv", [
-      ["Name", "Role", "District", "Zone", "Tehsil", "Licence / CNIC", "Phone", "Shop name",
+      ["Name", "Role", "Category", "District", "Zone", "Tehsil", "Licence / CNIC", "Phone", "Shop name",
        "Address", "Latitude", "Longitude", "Map link", "Status", "Created", "Created by"],
       ...filtered.map((u) => [
-        u.full_name, ROLE_LABEL[u.role], u.district ?? "", zoneList(u).join(" | "), u.tehsil ?? "", u.cnic ?? "",
+        u.full_name, ROLE_LABEL[u.role], u.role === "shopkeeper" ? userCategory(u) : "", u.district ?? "", zoneList(u).join(" | "), u.tehsil ?? "", u.cnic ?? "",
         u.phone ?? "", u.shop_name ?? "", u.address ?? "",
         u.latitude ?? "", u.longitude ?? "", maps(u),
         u.is_active ? "Active" : "Inactive", fmtDate(u.created_at), u.created_by_name ?? "",
@@ -126,19 +130,21 @@ export default function SupervisorUsers() {
       </PageHeader>
       {banner && <div className="mb-4"><Alert tone="error">{banner}</Alert></div>}
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / phone / shop" /></Field>
           <DivisionFilter divs={divs} districts={districtsOf(users)} value={division}
             onChange={(v) => { setDivision(v); setZoneF("all"); }} />
           <Field label="Role">
-            <Select value={roleF} onChange={(e) => setRoleF(e.target.value)}>
+            <Select value={roleF} onChange={(e) => { setRoleF(e.target.value); if (e.target.value !== "shopkeeper") setCatF("all"); }}>
               <option value="all">All roles</option>
               <option value="dfc">DFC</option>
               <option value="flour_mill">Flour Mill</option>
+              <option value="tandoor_adder">Tandoor Adder</option>
               <option value="shopkeeper">Shopkeeper</option>
               <option value="survey">Survey Person</option>
             </Select>
           </Field>
+          <CategoryFilter value={catF} onChange={(v) => { setCatF(v); if (v !== "all") setRoleF("shopkeeper"); }} />
           <Field label="Zone">
             <Select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
               <option value="all">All zones</option>
@@ -155,7 +161,7 @@ export default function SupervisorUsers() {
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Name</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
+              <Th>Name</Th><Th>Role</Th><Th>Category</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
               <Th>Phone</Th><Th>Status</Th><Th>Created</Th><Th></Th>
             </tr></thead>
             <tbody>
@@ -166,6 +172,7 @@ export default function SupervisorUsers() {
                     {u.shop_name && <span className="block text-xs text-gray-400">{u.shop_name}</span>}
                   </Td>
                   <Td>{ROLE_LABEL[u.role]}</Td>
+                  <Td>{userCategory(u)}</Td>
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
                   <Td>{u.tehsil ?? "—"}</Td>
@@ -174,7 +181,7 @@ export default function SupervisorUsers() {
                   <Td className="text-gray-500">{fmtDate(u.created_at)}</Td>
                   <Td>
                     <div className="flex gap-2">
-                      {allowed("users.edit") && ["flour_mill", "shopkeeper", "survey"].includes(u.role) && (
+                      {allowed("users.edit") && ["flour_mill", "tandoor_adder", "shopkeeper", "survey"].includes(u.role) && (
                         <button
                           onClick={() => setEditing(u)}
                           className="text-xs font-medium text-emerald-700 hover:underline"
@@ -205,7 +212,7 @@ export default function SupervisorUsers() {
           districts={districts}
           zones={zones}
           editing={editing}
-          allowedRoles={["flour_mill", "shopkeeper", "survey"]}
+          allowedRoles={["flour_mill", "tandoor_adder", "shopkeeper", "survey"]}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
         />

@@ -14,6 +14,9 @@ import {
   TableWrap,
 } from "@/components/ui";
 import { Modal } from "@/components/Modal";
+import { CategoryBadge } from "@/components/CategoryFilter";
+import { PublicReport, type ReportReply } from "@/components/PublicReport";
+import { CATEGORY_LABEL, SHOP_CATEGORIES, categoryLabel, giverLabel, matchesCategory, matchesGiver } from "@/lib/shopCategory";
 import { Emblem, AvaloraCredit } from "@/components/Brand";
 import { divisionLookup } from "@/lib/divisions";
 import { downloadCsv, fmtDate } from "@/lib/format";
@@ -171,6 +174,9 @@ export function PublicAdvances({ token }: { token: string }) {
   const [zone, setZone] = useState("all");
   const [district, setDistrict] = useState("all");
   const [division, setDivision] = useState("all");
+  const [category, setCategory] = useState("all");
+  const [giver, setGiver] = useState("all");
+  const [view, setView] = useState<"day" | "times">("day");
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
 
@@ -202,6 +208,12 @@ export function PublicAdvances({ token }: { token: string }) {
         surveyors?: ZoneSurveyor[];
       }>(token, { action: "rows", date: d, pin: withPin });
     },
+    [token],
+  );
+
+  const fetchReport = useCallback(
+    (from: string, to: string, withPin: string | null) =>
+      relay<ReportReply>(token, { action: "report", from, to, pin: withPin }),
     [token],
   );
 
@@ -276,6 +288,7 @@ export function PublicAdvances({ token }: { token: string }) {
   const filtered = (rows ?? []).filter((r) => {
     if (!inDistrict(r)) return false;
     if (zone !== "all" && r.zone !== zone) return false;
+    if (!matchesCategory(category, r.shop_category) || !matchesGiver(giver, r.giver_role)) return false;
     if (!needle) return true;
     return [r.shopkeeper_name, r.shop_name, r.phone, r.shop_address, r.mill_name]
       .some((v) => (v ?? "").toLowerCase().includes(needle));
@@ -306,11 +319,11 @@ export function PublicAdvances({ token }: { token: string }) {
 
   function exportCsv() {
     downloadCsv(`expected_advances_${date}.csv`, [
-      ["Supply date", "Zone", "Tehsil", "District", "Shop", "Cell number", "Address", "Flour mill",
+      ["Supply date", "Zone", "Tehsil", "District", "Shop", "Cell number", "Address", "Category", "Flour mill / Tandoor Adder", "Given by",
        "Expected 10", "Expected 15", "Expected 20", "Survey photo"],
       ...filtered.map((r) => [
         date, r.zone ?? "", r.tehsil ?? "", r.district ?? "", shopLabel(r), r.phone ?? "",
-        r.shop_address ?? "", r.mill_name,
+        r.shop_address ?? "", categoryLabel(r.shop_category), r.mill_name, giverLabel(r.giver_role),
         r.bags_10, r.bags_15, r.bags_20,
         r.survey_photo ?? "",
       ]),
@@ -339,9 +352,25 @@ export function PublicAdvances({ token }: { token: string }) {
         </div>
       </div>
 
+      <div className="mb-4 inline-flex flex-wrap rounded-lg border border-emerald-200 bg-white p-1" role="group" aria-label="Show">
+        {([["day", "Expected advances"], ["times", "How many times"]] as const).map(([v, label]) => (
+          <button
+            key={v}
+            aria-pressed={view === v}
+            onClick={() => setView(v)}
+            className={"rounded-md px-4 py-1.5 text-sm font-medium " + (view === v ? "bg-emerald-600 text-white" : "text-gray-600 hover:bg-gray-50")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === "times" && meta.today ? (
+        <PublicReport today={meta.today} pin={pin} onPin={setPin} load={fetchReport} />
+      ) : (<>
       <div className="mb-5 overflow-hidden rounded-2xl border border-emerald-200/70 bg-white/85 shadow-[0_10px_30px_-12px_rgba(6,46,32,0.22)] ring-1 ring-black/5 backdrop-blur-sm">
         <div className="bg-gradient-to-r from-emerald-700 via-emerald-600 to-emerald-500 px-5 py-4">
-          <div className={"grid gap-3 sm:grid-cols-2 " + (divisionOptions.length ? "lg:grid-cols-6" : multiDistrict ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
+          <div className={"grid gap-3 sm:grid-cols-2 " + (divisionOptions.length ? "lg:grid-cols-4" : multiDistrict ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
             <label className="block">
               <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
                 Supply date
@@ -400,6 +429,35 @@ export function PublicAdvances({ token }: { token: string }) {
               >
                 <option value="all">All zones</option>
                 {zones.map((z) => <option key={z}>{z}</option>)}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
+                Shop category
+              </span>
+              <select
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm font-medium text-gray-900 shadow-sm outline-none focus:border-white focus:ring-2 focus:ring-white/60"
+              >
+                <option value="all">All categories</option>
+                {SHOP_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+              </select>
+            </label>
+
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-emerald-50/90">
+                Given by
+              </span>
+              <select
+                value={giver}
+                onChange={(e) => setGiver(e.target.value)}
+                className="w-full rounded-lg border border-white/30 bg-white/95 px-3 py-2 text-sm font-medium text-gray-900 shadow-sm outline-none focus:border-white focus:ring-2 focus:ring-white/60"
+              >
+                <option value="all">Mills and Tandoor Adders</option>
+                <option value="flour_mill">Flour mills only</option>
+                <option value="tandoor_adder">Tandoor Adders only</option>
               </select>
             </label>
 
@@ -487,14 +545,14 @@ export function PublicAdvances({ token }: { token: string }) {
                 </div>
                 <TableWrap>
                   <thead><tr>
-                    <Th>Shop</Th><Th>Cell number</Th><Th>Address</Th><Th>Tehsil</Th><Th>Flour mill</Th>
+                    <Th>Shop</Th><Th>Cell number</Th><Th>Address</Th><Th>Tehsil</Th><Th>Category</Th><Th>Given by</Th>
                     <Th className="text-center">Expected (10/15/20)</Th>
                     <Th>Survey</Th>
                   </tr></thead>
                   <tbody>
                     {list.map((r) => {
                       return (
-                        <tr key={r.shopkeeper_id + r.mill_name}>
+                        <tr key={r.shopkeeper_id + (r.giver_id ?? r.mill_name)}>
                           <Td className="font-medium">
                             <ShopLink name={shopLabel(r)} lat={r.shop_latitude} lng={r.shop_longitude} />
                           </Td>
@@ -505,7 +563,11 @@ export function PublicAdvances({ token }: { token: string }) {
                           </Td>
                           <Td className="text-gray-600">{r.shop_address ?? "—"}</Td>
                           <Td className="text-gray-600">{r.tehsil ?? "—"}</Td>
-                          <Td className="text-gray-600">{r.mill_name}</Td>
+                          <Td><CategoryBadge category={r.shop_category} /></Td>
+                          <Td className="text-gray-600">
+                            {r.mill_name}
+                            <span className="block text-xs text-gray-400">{giverLabel(r.giver_role)}</span>
+                          </Td>
                           <Td className="text-center text-xs text-gray-600">
                             {r.bags_10} / {r.bags_15} / {r.bags_20}
                           </Td>
@@ -547,9 +609,11 @@ export function PublicAdvances({ token }: { token: string }) {
         </div>
       )}
 
+      </>)}
+
       <div className="mt-8 border-t border-gray-200 pt-5 text-center">
         <p className="text-xs text-gray-400">
-          Read-only public view · figures come from advances declared by the mills, dispatches recorded
+          Read-only public view · figures come from advances declared by the mills and Tandoor Adders, dispatches recorded
           against them and independent field surveys.
         </p>
         <div className="mt-2"><AvaloraCredit /></div>

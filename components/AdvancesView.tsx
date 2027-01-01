@@ -20,6 +20,8 @@ import {
 import { Modal } from "@/components/Modal";
 import { AdvanceManualAdd, AdvanceUpload, downloadAdvanceSample, type MillOption } from "@/components/AdvanceImport";
 import { fetchAll } from "@/lib/fetchAll";
+import { CategoryBadge, CategoryFilter, GiverFilter } from "@/components/CategoryFilter";
+import { categoryLabel, giverLabel, matchesCategory, matchesGiver } from "@/lib/shopCategory";
 import { DivisionFilter } from "@/components/DivisionFilter";
 import { districtsOf, useDivisions } from "@/lib/divisions";
 import { downloadCsv, fmtDate } from "@/lib/format";
@@ -49,11 +51,13 @@ export function AdvancesView({
   const [date, setDate] = useState(todayKarachi()); // pre-filtered to today
   const dateLocked = visitor && !canAnyDate;
   const [mill, setMill] = useState("all");
+  const [category, setCategory] = useState("all");
+  const [giver, setGiver] = useState("all");
   const divs = useDivisions();
   const [division, setDivision] = useState("all");
   const [edit, setEdit] = useState<AdvanceRow | null>(null);
   const [reDate, setReDate] = useState<{ advance_id: string; supply_date: string; mill_name: string } | null>(null);
-  const [addTo, setAddTo] = useState<{ advance_id: string; supply_date: string } | null>(null);
+  const [addTo, setAddTo] = useState<{ advance_id: string; supply_date: string; tandoorsOnly: boolean } | null>(null);
   const [banner, setBanner] = useState<{ tone: "success" | "error"; msg: string } | null>(null);
   const [millOptions, setMillOptions] = useState<MillOption[]>([]);
   const [upload, setUpload] = useState(false);
@@ -78,10 +82,11 @@ export function AdvancesView({
 
   const districts = districtsOf(rows);
   const inDivision = rows.filter((r) => divs.matches(division, r.district));
-  const mills = Array.from(new Set(inDivision.map((r) => r.mill_name))).sort();
+  const mills = Array.from(new Set(inDivision.filter((r) => matchesGiver(giver, r.giver_role)).map((r) => r.mill_name))).sort();
   const filtered = inDivision.filter((r) => {
     if (date && r.supply_date !== date) return false;
     if (mill !== "all" && r.mill_name !== mill) return false;
+    if (!matchesCategory(category, r.shop_category) || !matchesGiver(giver, r.giver_role)) return false;
     return true;
   });
 
@@ -95,22 +100,22 @@ export function AdvancesView({
   function exportCsv() {
     if (visitor) {
       downloadCsv("expected_advances.csv", [
-        ["Supply date", "Mill", "District", "Shopkeeper", "Address", "Cell number", "Shop", "Latitude", "Longitude", "Zone", "Tehsil",
+        ["Supply date", "Mill", "District", "Shopkeeper", "Address", "Cell number", "Shop", "Latitude", "Longitude", "Zone", "Tehsil", "Category",
          "Exp 10", "Exp 15", "Exp 20"],
         ...filtered.map((r) => [
           r.supply_date, r.mill_name, r.district, r.shopkeeper_name, r.shop_address ?? "", r.phone ?? "",
-          r.shop_name, r.shop_latitude, r.shop_longitude, r.zone, r.tehsil ?? "",
+          r.shop_name, r.shop_latitude, r.shop_longitude, r.zone, r.tehsil ?? "", categoryLabel(r.shop_category),
           r.bags_10, r.bags_15, r.bags_20,
         ]),
       ]);
       return;
     }
     downloadCsv("expected_advances.csv", [
-      ["Shopkeeper Name", "Shop Name", "Shop Address", "Zone", "Tehsil", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
+      ["Shopkeeper Name", "Shop Name", "Shop Address", "Zone", "Tehsil", "Category", "Shop Phone Number", "Shop Longitude", "Shop Latitude",
        "Flour Mill Name", "Flour Mill Representative Cell Number",
        "Quantity of 10 KG Bags", "Quantity of 15 KG Bags", "Quantity of 20 KG Bags"],
       ...filtered.map((r) => [
-        r.shopkeeper_name, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.zone, r.tehsil ?? "", r.phone,
+        r.shopkeeper_name, r.shop_name?.trim() || r.shopkeeper_name, r.shop_address ?? "", r.zone, r.tehsil ?? "", categoryLabel(r.shop_category), r.phone,
         r.shop_longitude, r.shop_latitude,
         r.mill_name, r.mill_phone ?? "",
         r.bags_10, r.bags_15, r.bags_20,
@@ -142,9 +147,11 @@ export function AdvancesView({
           )}
           <DivisionFilter divs={divs} districts={districts} value={division}
             onChange={(v) => { setDivision(v); setMill("all"); }} />
-          <Field label="Flour mill">
+          <GiverFilter value={giver} onChange={(v) => { setGiver(v); setMill("all"); }} />
+          <CategoryFilter value={category} onChange={setCategory} />
+          <Field label="Flour mill / Tandoor Adder">
             <Select value={mill} onChange={(e) => setMill(e.target.value)}>
-              <option value="all">All mills</option>
+              <option value="all">All</option>
               {mills.map((m) => <option key={m}>{m}</option>)}
             </Select>
           </Field>
@@ -197,7 +204,7 @@ export function AdvancesView({
               <Card key={k}>
                 <CardHeader
                   title={`${head.mill_name} — ${fmtDate(head.supply_date)}`}
-                  subtitle={`${list.length} shopkeeper(s) · ${expected} bags expected · ${issued} issued`}
+                  subtitle={`${head.giver_role === "tandoor_adder" ? `${giverLabel(head.giver_role)} · ` : ""}${list.length} shopkeeper(s) · ${expected} bags expected · ${issued} issued`}
                   action={
                     visitor ? undefined : (
                       <div className="flex gap-2">
@@ -209,7 +216,7 @@ export function AdvancesView({
                           Change date
                         </Button>
                         {canEdit && (
-                          <Button size="sm" onClick={() => setAddTo({ advance_id: head.advance_id, supply_date: head.supply_date })}>
+                          <Button size="sm" onClick={() => setAddTo({ advance_id: head.advance_id, supply_date: head.supply_date, tandoorsOnly: head.giver_role === "tandoor_adder" })}>
                             + Add shopkeeper
                           </Button>
                         )}
@@ -221,7 +228,7 @@ export function AdvancesView({
                   {visitor ? (
                     <>
                       <thead><tr>
-                        <Th>Shopkeeper</Th><Th>Address</Th><Th>Cell number</Th><Th>Shop</Th><Th>Zone</Th><Th>Tehsil</Th>
+                        <Th>Shopkeeper</Th><Th>Address</Th><Th>Cell number</Th><Th>Shop</Th><Th>Zone</Th><Th>Tehsil</Th><Th>Category</Th>
                         <Th className="text-center">Expected (10/15/20)</Th>
                         <Th>Progress</Th>
                       </tr></thead>
@@ -236,6 +243,7 @@ export function AdvancesView({
                             </Td>
                             <Td>{r.zone}</Td>
                             <Td>{r.tehsil ?? "—"}</Td>
+                            <Td><CategoryBadge category={r.shop_category} /></Td>
                             <Td className="text-center text-xs text-gray-600">{r.bags_10} / {r.bags_15} / {r.bags_20}</Td>
                             <Td>
                               {r.issued_bags >= r.total_bags && r.total_bags > 0
@@ -251,7 +259,7 @@ export function AdvancesView({
                   ) : (
                     <>
                       <thead><tr>
-                        <Th>Shopkeeper</Th><Th>Shop</Th><Th>Zone</Th><Th>Tehsil</Th>
+                        <Th>Shopkeeper</Th><Th>Shop</Th><Th>Zone</Th><Th>Tehsil</Th><Th>Category</Th>
                         <Th className="text-center">Expected (10/15/20)</Th>
                         <Th className="text-center">Issued (10/15/20)</Th>
                         <Th className="text-center">Variance (10/15/20)</Th>
@@ -267,6 +275,7 @@ export function AdvancesView({
                             </Td>
                             <Td>{r.zone}</Td>
                             <Td>{r.tehsil ?? "—"}</Td>
+                            <Td><CategoryBadge category={r.shop_category} /></Td>
                             <Td className="text-center text-xs text-gray-600">{r.bags_10} / {r.bags_15} / {r.bags_20}</Td>
                             <Td className="text-center text-xs font-semibold text-emerald-700">
                               {r.issued_10} / {r.issued_15} / {r.issued_20}
@@ -318,6 +327,7 @@ export function AdvancesView({
         <AddDialog
           advanceId={addTo.advance_id}
           supplyDate={addTo.supply_date}
+          tandoorsOnly={addTo.tandoorsOnly}
           onClose={() => setAddTo(null)}
           onSaved={() => { setAddTo(null); setBanner({ tone: "success", msg: "Shopkeeper added to the advance." }); load(); }}
         />
@@ -441,11 +451,14 @@ function QuotaDialog({ row, onClose, onSaved }: { row: AdvanceRow; onClose: () =
 function AddDialog({
   advanceId,
   supplyDate,
+  tandoorsOnly,
   onClose,
   onSaved,
 }: {
   advanceId: string;
   supplyDate: string;
+  /** A Tandoor Adder's advance can only hold tandoors. */
+  tandoorsOnly: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -463,10 +476,12 @@ function AddDialog({
       // Every shopkeeper, past the 1,000-row page size (Lahore-II alone has ~2,900).
       const all: typeof shops = [];
       for (let from = 0; ; from += 1000) {
-        const { data } = await supabase
+        let query = supabase
           .from("v_users")
           .select("id, full_name, shop_name, zone")
-          .eq("role", "shopkeeper")
+          .eq("role", "shopkeeper");
+        if (tandoorsOnly) query = query.eq("shop_category", "tandoor");
+        const { data } = await query
           .order("full_name").order("id")
           .range(from, from + 999);
         all.push(...((data as typeof shops) ?? []));
@@ -474,7 +489,7 @@ function AddDialog({
       }
       setShops(all);
     })();
-  }, [supabase]);
+  }, [supabase, tandoorsOnly]);
 
   async function save() {
     if (!picked) { setErr("Choose a shopkeeper."); return; }

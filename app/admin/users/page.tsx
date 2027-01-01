@@ -23,9 +23,11 @@ import { allPermissions } from "@/lib/permissions";
 import { DivisionFilter } from "@/components/DivisionFilter";
 import { useDivisions } from "@/lib/divisions";
 import { fmtDate } from "@/lib/format";
+import { CategoryFilter } from "@/components/CategoryFilter";
+import { matchesCategory, userCategory } from "@/lib/shopCategory";
 import { ROLE_LABEL, zoneLabel, type Profile, type Role } from "@/lib/types";
 
-const ALL_ROLES: Role[] = ["super_admin", "supervisor", "dfc", "flour_mill", "shopkeeper", "survey", "visitor", "zone_manager"];
+const ALL_ROLES: Role[] = ["super_admin", "supervisor", "dfc", "flour_mill", "tandoor_adder", "shopkeeper", "survey", "visitor", "zone_manager"];
 
 export default function AdminUsersPage() {
   const supabase = useMemo(() => createClient(), []);
@@ -34,6 +36,7 @@ export default function AdminUsersPage() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [loading, setLoading] = useState(true);
   const [roleF, setRoleF] = useState("all");
+  const [catF, setCatF] = useState("all");
   const [q, setQ] = useState("");
   const divs = useDivisions();
   const [division, setDivision] = useState("all");
@@ -72,6 +75,7 @@ export default function AdminUsersPage() {
   const filtered = users.filter((u) => {
     if (!inDivision(u)) return false;
     if (roleF !== "all" && u.role !== roleF) return false;
+    if (catF !== "all" && (u.role !== "shopkeeper" || !matchesCategory(catF, u.shop_category))) return false;
     if (q && !`${u.full_name} ${u.email ?? ""} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
       return false;
     return true;
@@ -86,15 +90,16 @@ export default function AdminUsersPage() {
       </PageHeader>
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / email / phone / CNIC / shop" /></Field>
           <DivisionFilter divs={divs} districts={districts.map((d) => d.name)} value={division} onChange={setDivision} />
           <Field label="Role">
-            <Select value={roleF} onChange={(e) => setRoleF(e.target.value)}>
+            <Select value={roleF} onChange={(e) => { setRoleF(e.target.value); if (e.target.value !== "shopkeeper") setCatF("all"); }}>
               <option value="all">All roles</option>
               {ALL_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </Select>
           </Field>
+          <CategoryFilter value={catF} onChange={(v) => { setCatF(v); if (v !== "all") setRoleF("shopkeeper"); }} />
         </div>
       </Card>
 
@@ -104,7 +109,7 @@ export default function AdminUsersPage() {
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
+              <Th>Name</Th><Th>Email</Th><Th>Role</Th><Th>Category</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
               <Th>Phone</Th><Th>Status</Th><Th>Created</Th><Th></Th>
             </tr></thead>
             <tbody>
@@ -126,6 +131,7 @@ export default function AdminUsersPage() {
                       </span>
                     )}
                   </Td>
+                  <Td>{userCategory(u)}</Td>
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
                   <Td>{u.tehsil ?? "—"}</Td>
@@ -154,7 +160,7 @@ export default function AdminUsersPage() {
           districts={districts}
           zones={zones}
           editing={editing}
-          allowedRoles={["dfc", "supervisor", "super_admin", "flour_mill", "shopkeeper", "survey", "visitor", "zone_manager"]}
+          allowedRoles={["dfc", "supervisor", "super_admin", "flour_mill", "tandoor_adder", "shopkeeper", "survey", "visitor", "zone_manager"]}
           onClose={() => setFormOpen(false)}
           onSaved={() => { setFormOpen(false); load(); }}
         />

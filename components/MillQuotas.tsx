@@ -187,10 +187,12 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
     .filter((q) => divs.matches(division, q.district))
     .filter((q) => districtF === "all" || q.district === districtF)
     .map((q) => {
+      // Required comes from the district's percentages; progress is the
+      // expected advance against it. Flour issued is shown for information.
       const totalMt = q.total_quota * 1000;
-      const targetMt = Math.round(0.7 * totalMt);
-      const pct = targetMt > 0 ? Math.min(100, Math.round((q.issued_today / targetMt) * 100)) : 0;
-      return { ...q, totalMt, targetMt, pct, met: targetMt > 0 && q.issued_today >= targetMt };
+      const targetMt = q.required_kg;
+      const pct = targetMt > 0 ? Math.min(100, Math.round((q.expected_kg / targetMt) * 100)) : 0;
+      return { ...q, totalMt, targetMt, pct, met: targetMt > 0 && q.expected_kg >= targetMt };
     })
     .filter((q) =>
       statusF === "all" ? true
@@ -214,11 +216,11 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
   function exportCsv() {
     downloadCsv(`mill_quotas_${date}.csv`, [
       ["Date", "Mill", "District", "Regular MT", "Grinding MT", "KPK MT",
-       "Total quota", "Required flour", "Flour issued", "Progress %", "Quota set",
+       "Regular %", "KPK %", "Grinding %", "Total quota", "Required flour", "Expected advance kg", "Flour issued", "Progress %", "Quota set",
        "Expected advance uploaded", "Advance shops", "Advance bags"],
       ...rows.map((q) => [
         date, q.mill_name, q.district, q.regular_quota, q.pending_quota, q.kpk_quota,
-        q.totalMt, q.targetMt, q.issued_today, q.targetMt > 0 ? q.pct : "", q.has_quota ? "yes" : "no",
+        q.regular_pct, q.kpk_pct, q.grinding_pct, q.totalMt, q.targetMt, q.expected_kg, q.issued_today, q.targetMt > 0 ? q.pct : "", q.has_quota ? "yes" : "no",
         q.adv_shops > 0 ? "yes" : "no", q.adv_shops, q.adv_bags,
       ]),
     ]);
@@ -230,8 +232,8 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
         title="Mill Daily Quotas"
         subtitle={
           canEdit
-            ? "Flour issued include only 10 kg and 20 kg bags."
-            : "Flour issued include only 10 kg and 20 kg bags. View only — quotas are set by the DFC."
+            ? "Progress compares the expected advance with the required flour. Only 10 kg and 20 kg bags are counted."
+            : "Progress compares the expected advance with the required flour. Only 10 kg and 20 kg bags are counted. View only — quotas are set by the DFC."
         }
       >
         {canEdit && (
@@ -249,6 +251,17 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
       </PageHeader>
 
       {banner && <div className="mb-4"><Alert tone={banner.tone}>{banner.msg}</Alert></div>}
+
+      {quotas && quotas.length > 0 && (
+        <QuotaPercents
+          // Fresh boxes whenever the date or the saved percentages change.
+          key={[date, quotas[0].regular_pct, quotas[0].kpk_pct, quotas[0].grinding_pct].join("|")}
+          quotas={quotas}
+          date={date}
+          canEdit={canEdit}
+          onSaved={(msg) => { setBanner({ tone: "success", msg }); load(); }}
+        />
+      )}
 
       <Card className="mb-4 p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -313,9 +326,10 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
               <Th className="text-right">KPK</Th>
               <Th className="text-right">Total quota</Th>
               <Th className="text-right">Required flour</Th>
-              <Th className="text-right">Flour issued</Th>
+              <Th className="text-right">Expected advance</Th>
               <Th>Progress</Th>
-              <Th>Expected advance</Th>
+              <Th className="text-right">Flour issued</Th>
+              <Th>Advance uploaded</Th>
               {canEdit && <Th></Th>}
             </tr></thead>
             <tbody>
@@ -338,7 +352,7 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
                     <Td className="text-right">{q.kpk_quota} MT</Td>
                     <Td className="text-right font-semibold">{totalMt.toLocaleString()}</Td>
                     <Td className="text-right font-semibold">{targetMt.toLocaleString()}</Td>
-                    <Td className="text-right font-semibold text-emerald-700">{q.issued_today.toLocaleString()}</Td>
+                    <Td className="text-right font-semibold text-emerald-700">{q.expected_kg.toLocaleString()}</Td>
                     <Td>
                       <div className="flex items-center gap-2">
                         <div className="h-2 w-28 overflow-hidden rounded-full bg-gray-100">
@@ -347,6 +361,7 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
                         <span className="text-xs text-gray-500">{targetMt > 0 ? `${pct}%` : "—"}</span>
                       </div>
                     </Td>
+                    <Td className="text-right text-gray-600">{q.issued_today.toLocaleString()}</Td>
                     <Td>
                       {q.adv_shops > 0 ? (
                         <span className="text-emerald-700">
@@ -391,6 +406,80 @@ export function MillQuotas({ canEdit = false }: { canEdit?: boolean }) {
   );
 }
 
+/** "70" or "12.5"; anything else, or outside 0–100, is null. */
+function parsePct(s: string): number | null {
+  const t = s.trim();
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null;
+  const n = Number(t);
+  return n <= 100 ? n : null;
+}
+
+/**
+ * How much of each quota counts as required flour. A DFC sets it once for the
+ * district and it stays until changed; everyone else sees it read-only.
+ */
+function QuotaPercents({ quotas, date, canEdit, onSaved }: {
+  quotas: MillQuota[]; date: string; canEdit: boolean; onSaved: (msg: string) => void;
+}) {
+  const supabase = useMemo(() => createClient(), []);
+  const first = quotas[0];
+  const [reg, setReg] = useState(String(first.regular_pct));
+  const [kpk, setKpk] = useState(String(first.kpk_pct));
+  const [grd, setGrd] = useState(String(first.grinding_pct));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const since = (q: MillQuota) => (q.pct_set_on ? `since ${q.pct_set_on}` : "standard, not changed yet");
+
+  if (!canEdit) {
+    const byDistrict = Array.from(new Map(quotas.map((q) => [q.district, q])).values())
+      .sort((a, b) => (a.district ?? "").localeCompare(b.district ?? ""));
+    return (
+      <Card className="mb-4 p-4">
+        <h3 className="mb-2 text-sm font-semibold text-gray-900">How much of each quota is required</h3>
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
+          {byDistrict.map((q) => (
+            <span key={q.district ?? ""}>
+              <strong className="text-gray-900">{q.district}</strong>: Regular {q.regular_pct}% · KPK {q.kpk_pct}% · Grinding {q.grinding_pct}%{" "}
+              <span className="text-xs text-gray-400">({since(q)})</span>
+            </span>
+          ))}
+        </div>
+      </Card>
+    );
+  }
+
+  const values = [parsePct(reg), parsePct(kpk), parsePct(grd)];
+  const changed = values[0] !== first.regular_pct || values[1] !== first.kpk_pct || values[2] !== first.grinding_pct;
+
+  async function save() {
+    if (values.some((v) => v === null)) { setErr("Each percentage must be a number from 0 to 100."); return; }
+    setBusy(true); setErr(null);
+    const { error } = await supabase.rpc("dfc_set_quota_percents", {
+      p_date: date, p_regular: values[0], p_kpk: values[1], p_grinding: values[2],
+    });
+    setBusy(false);
+    if (error) { setErr(error.message); return; }
+    onSaved(`Percentages saved from ${date}: Regular ${values[0]}%, KPK ${values[1]}%, Grinding ${values[2]}%.`);
+  }
+
+  return (
+    <Card className="mb-4 p-4">
+      <h3 className="text-sm font-semibold text-gray-900">How much of each quota is required</h3>
+      <p className="mb-3 text-xs text-gray-500">
+        Applies to every mill in your district from {date} until you change it. Now: {since(first)}.
+      </p>
+      <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Regular quota %"><Input inputMode="decimal" value={reg} onChange={(e) => setReg(e.target.value)} /></Field>
+        <Field label="KPK quota %"><Input inputMode="decimal" value={kpk} onChange={(e) => setKpk(e.target.value)} /></Field>
+        <Field label="Grinding quota %"><Input inputMode="decimal" value={grd} onChange={(e) => setGrd(e.target.value)} /></Field>
+        <div><Button onClick={save} disabled={busy || !changed}>{busy ? "Saving…" : "Save percentages"}</Button></div>
+      </div>
+      {err && <div className="mt-2"><Alert tone="error">{err}</Alert></div>}
+    </Card>
+  );
+}
+
 /** Manual quota entry for a single mill — the alternative to the CSV upload. */
 function QuotaDialog({
   quota,
@@ -415,6 +504,7 @@ function QuotaDialog({
   const nKpk = parseQty(kpk) ?? 0;
   const bad = [nReg, nGrd, nKpk].some((v) => Number.isNaN(v));
   const total = bad ? 0 : nReg + nGrd + nKpk;
+  const required = bad ? 0 : Math.round(10 * (nReg * quota.regular_pct + nKpk * quota.kpk_pct + nGrd * quota.grinding_pct));
 
   async function save() {
     if (bad) { setErr("Quotas must be whole numbers (MT)."); return; }
@@ -451,7 +541,7 @@ function QuotaDialog({
       </div>
       <div className="mt-3 rounded-lg bg-gray-50 px-3 py-2 text-sm text-gray-600">
         Total quota <strong className="text-gray-900">{total.toLocaleString()} MT</strong> ·
-        required flour <strong className="text-gray-900">{Math.round(0.7 * total * 1000).toLocaleString()}</strong> kg
+        required flour <strong className="text-gray-900">{required.toLocaleString()}</strong> kg
       </div>
       {err && <div className="mt-2"><Alert tone="error">{err}</Alert></div>}
       <div className="mt-4 flex justify-end gap-2">

@@ -10,6 +10,8 @@ import { downloadXlsx, readXlsx } from "@/lib/xlsx";
 export interface ShopLookup {
   phone: string;
   found: boolean;
+  /** Registered, but a Tandoor Adder may only supply tandoors. */
+  not_tandoor?: boolean;
   shopkeeper_id?: string;
   shopkeeper_name?: string;
   shop_name?: string;
@@ -161,7 +163,7 @@ export function MillAdvanceUpload({
         if ([r.b10, r.b15, r.b20].some((x) => Number.isNaN(x))) return { ...base, reason: "Bag counts must be whole numbers" };
         if (r.b10 + r.b15 + r.b20 <= 0) return { ...base, reason: "No bags entered" };
         const lk = looked.get(digits(r.phone));
-        if (!lk?.found) return { ...base, reason: "No registered shopkeeper with this number in your district" };
+        if (!lk?.found) return { ...base, reason: lk?.not_tandoor ? "This shop is not a tandoor" : "No registered shopkeeper with this number in your district" };
         if (seen.has(lk.shopkeeper_id!)) return { ...base, lookup: lk, reason: "Same shopkeeper twice in this file" };
         if (already.includes(lk.shopkeeper_id!)) return { ...base, lookup: lk, reason: "Already on this advance" };
         const over = overQuota(lk, r.b10, r.b15, r.b20);

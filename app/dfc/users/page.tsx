@@ -22,6 +22,8 @@ import { UserForm, type District, type Zone } from "@/components/UserForm";
 import { ImportUsers } from "@/components/ImportUsers";
 import { useCan } from "@/components/Permissions";
 import { downloadCsv, fmtDate } from "@/lib/format";
+import { CategoryFilter } from "@/components/CategoryFilter";
+import { matchesCategory, userCategory } from "@/lib/shopCategory";
 import { ROLE_LABEL, zoneLabel, zoneList, type Profile } from "@/lib/types";
 
 export default function ManageUsersPage() {
@@ -33,6 +35,7 @@ export default function ManageUsersPage() {
   const [loading, setLoading] = useState(true);
 
   const [roleF, setRoleF] = useState("all");
+  const [catF, setCatF] = useState("all");
   const [zoneF, setZoneF] = useState("all");
   const [q, setQ] = useState("");
   // Shops created by an advance upload still need zone / licence / map pin.
@@ -66,8 +69,9 @@ export default function ManageUsersPage() {
 
 
   const filtered = users.filter((u) => {
-    if (!["flour_mill", "shopkeeper", "survey", "visitor"].includes(u.role)) return false;
+    if (!["flour_mill", "tandoor_adder", "shopkeeper", "survey", "visitor"].includes(u.role)) return false;
     if (roleF !== "all" && u.role !== roleF) return false;
+    if (catF !== "all" && (u.role !== "shopkeeper" || !matchesCategory(catF, u.shop_category))) return false;
     if (zoneF !== "all" && !zoneList(u).includes(zoneF)) return false;
     if (onlyIncomplete && !u.needs_details) return false;
     if (q && !`${u.full_name} ${u.phone ?? ""} ${u.cnic ?? ""} ${u.shop_name ?? ""}`.toLowerCase().includes(q.toLowerCase()))
@@ -83,10 +87,10 @@ export default function ManageUsersPage() {
         ? "https://www.google.com/maps?q=" + u.latitude + "," + u.longitude
         : "";
     downloadCsv("users_" + new Date().toISOString().slice(0, 10) + ".csv", [
-      ["Name", "Role", "District", "Zone", "Tehsil", "Licence / CNIC", "Phone", "Shop name",
+      ["Name", "Role", "Category", "District", "Zone", "Tehsil", "Licence / CNIC", "Phone", "Shop name",
        "Address", "Latitude", "Longitude", "Map link", "Status", "Created", "Created by"],
       ...filtered.map((u) => [
-        u.full_name, ROLE_LABEL[u.role], u.district ?? "", zoneList(u).join(" | "), u.tehsil ?? "", u.cnic ?? "",
+        u.full_name, ROLE_LABEL[u.role], u.role === "shopkeeper" ? userCategory(u) : "", u.district ?? "", zoneList(u).join(" | "), u.tehsil ?? "", u.cnic ?? "",
         u.phone ?? "", u.shop_name ?? "", u.address ?? "",
         u.latitude ?? "", u.longitude ?? "", maps(u),
         u.is_active ? "Active" : "Inactive", fmtDate(u.created_at), u.created_by_name ?? "",
@@ -141,17 +145,19 @@ export default function ManageUsersPage() {
       )}
 
       <Card className="mb-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Search"><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="name / phone / licence / shop" /></Field>
           <Field label="Role">
-            <Select value={roleF} onChange={(e) => setRoleF(e.target.value)}>
+            <Select value={roleF} onChange={(e) => { setRoleF(e.target.value); if (e.target.value !== "shopkeeper") setCatF("all"); }}>
               <option value="all">All roles</option>
               <option value="flour_mill">Flour Mill</option>
+              <option value="tandoor_adder">Tandoor Adder</option>
               <option value="shopkeeper">Shopkeeper</option>
               <option value="survey">Survey Person</option>
               <option value="visitor">Visitor</option>
             </Select>
           </Field>
+          <CategoryFilter value={catF} onChange={(v) => { setCatF(v); if (v !== "all") setRoleF("shopkeeper"); }} />
           <Field label="Zone">
             <Select value={zoneF} onChange={(e) => setZoneF(e.target.value)}>
               <option value="all">All zones</option>
@@ -179,7 +185,7 @@ export default function ManageUsersPage() {
         <Card>
           <TableWrap>
             <thead><tr>
-              <Th>Name</Th><Th>Role</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
+              <Th>Name</Th><Th>Role</Th><Th>Category</Th><Th>District</Th><Th>Zone</Th><Th>Tehsil</Th>
               <Th>Phone</Th><Th>Licence / CNIC</Th><Th>Status</Th><Th>Created</Th><Th></Th>
             </tr></thead>
             <tbody>
@@ -195,6 +201,7 @@ export default function ManageUsersPage() {
                     )}
                   </Td>
                   <Td>{ROLE_LABEL[u.role]}</Td>
+                  <Td>{userCategory(u)}</Td>
                   <Td>{u.district ?? "—"}</Td>
                   <Td>{zoneLabel(u)}</Td>
                   <Td>{u.tehsil ?? "—"}</Td>
@@ -230,7 +237,7 @@ export default function ManageUsersPage() {
           districts={districts}
           zones={zones}
           editing={editing}
-          allowedRoles={["flour_mill", "shopkeeper", "survey", "visitor"]}
+          allowedRoles={["flour_mill", "tandoor_adder", "shopkeeper", "survey", "visitor"]}
           lockedDistrict={myDistrict}
           onClose={() => setFormOpen(false)}
           onSaved={() => { setFormOpen(false); load(); }}

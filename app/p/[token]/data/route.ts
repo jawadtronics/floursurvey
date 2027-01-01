@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/config";
  * then showed "Link unavailable" even though the link was live. Going through
  * floursurvey.com means any phone that can open the page can load its data.
  *
- * It only ever calls the two public functions, as the anonymous role, with
+ * It only ever calls the three public functions, as the anonymous role, with
  * the same arguments the page sent — the database still does every check
  * (token, expiry, PIN). No session or cookie is forwarded.
  */
@@ -37,7 +37,7 @@ export async function POST(
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
-  let body: { action?: string; date?: string; pin?: string | null };
+  let body: { action?: string; date?: string; from?: string; to?: string; pin?: string | null };
   try {
     body = await request.json();
   } catch {
@@ -60,6 +60,19 @@ export async function POST(
           p_token: token,
           p_date: body.date,
           p_pin: body.pin ? (pin ?? "x") : null,
+        }),
+      );
+    }
+    if (body.action === "report") {
+      if (!body.from || !body.to || !DATE.test(body.from) || !DATE.test(body.to)) {
+        return NextResponse.json({ ok: false, reason: "bad_request" }, { status: 400 });
+      }
+      return NextResponse.json(
+        await rpc("public_link_report", {
+          p_token: token,
+          p_from: body.from,
+          p_to: body.to,
+          p_pin: body.pin ? (PIN.test(body.pin) ? body.pin : "x") : null,
         }),
       );
     }

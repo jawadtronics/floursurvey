@@ -1,9 +1,39 @@
-import type { LedgerRow } from "@/lib/types";
+import type { GiverRole } from "@/lib/shopCategory";
+import type { ShopCategory } from "@/lib/types";
 
-/** A delivery line, plus the shop's phone (the ledger view doesn't carry it). */
-export type Delivery = LedgerRow & { shop_phone: string | null };
+/** What get_advance_report / public_link_report send: lines point into the two lists by position. */
+export interface ReportData {
+  givers: { id: string; name: string; role: GiverRole }[];
+  shops: {
+    id: string; name: string; shop: string | null; phone: string | null;
+    zone: string | null; district: string | null; category: ShopCategory;
+  }[];
+  /** date, giver, shop, expected 10/15/20, issued 10/15/20, trucks, surveyed, truck numbers */
+  lines: [string, number, number, number, number, number, number, number, number, number, 0 | 1, string | null][];
+}
 
-/** Which side the report is listed by. */
+/** One day, one giver, one shop: what was expected beside what was issued. */
+export interface Entry {
+  date: string;
+  giver: ReportData["givers"][number];
+  shop: ReportData["shops"][number];
+  e10: number; e15: number; e20: number; expected: number;
+  i10: number; i15: number; i20: number; issued: number;
+  trucks: number;
+  truckNames: string | null;
+  surveyed: boolean;
+}
+
+export function readReport(d: ReportData): Entry[] {
+  return d.lines.map(([date, g, s, e10, e15, e20, i10, i15, i20, trucks, sv, truckNames]) => ({
+    date, giver: d.givers[g], shop: d.shops[s],
+    e10, e15, e20, expected: e10 + e15 + e20,
+    i10, i15, i20, issued: i10 + i15 + i20,
+    trucks, truckNames, surveyed: sv === 1,
+  }));
+}
+
+/** Which side the report is listed by. A "mill" here may be a Tandoor Adder. */
 export type Side = "mill" | "shop";
 
 export interface Group {
@@ -13,53 +43,50 @@ export interface Group {
   sub: string | null;
   phone: string | null;
   zone: string | null;
-  /** Always the shops' district(s) — the ledger doesn't carry the mill's own. */
+  /** Always the shops' district(s). */
   district: string | null;
-  /** Delivery lines: two trucks on one day count as two. */
+  category: ShopCategory | null;
+  role: GiverRole | null;
+  /** How many expected advances: one per giver, shop and day. */
   times: number;
-  days: number;
+  /** How many deliveries: two trucks on one day count as two. */
+  issuedTimes: number;
   /** How many different shops (for a mill) or mills (for a shop). */
   partners: number;
-  b10: number;
-  b15: number;
-  b20: number;
-  bags: number;
+  expected: number;
+  issued: number;
   last: string;
-  rows: Delivery[];
+  rows: Entry[];
 }
 
-/** Group deliveries by mill or by shop, most deliveries first. */
-export function groupDeliveries(rows: Delivery[], side: Side): Group[] {
-  const byId = new Map<string, Delivery[]>();
+/** Group entries by who gave the flour or by shop, most expected advances first. */
+export function groupEntries(rows: Entry[], side: Side): Group[] {
+  const byId = new Map<string, Entry[]>();
   for (const r of rows) {
-    const id = side === "mill" ? r.flour_mill_id : r.shopkeeper_id;
+    const id = side === "mill" ? r.giver.id : r.shop.id;
     const list = byId.get(id);
     if (list) list.push(r);
     else byId.set(id, [r]);
   }
-  const sum = (list: Delivery[], k: "disp_10" | "disp_15" | "disp_20" | "disp_total") =>
-    list.reduce((a, r) => a + r[k], 0);
-
   return Array.from(byId, ([id, list]) => {
-    const sorted = [...list].sort((a, b) => (a.issued_at < b.issued_at ? 1 : a.issued_at > b.issued_at ? -1 : 0));
-    const r = sorted[0];
+    const { giver, shop: s } = list[0];
     const shop = side === "shop";
     return {
       id,
-      name: shop ? r.shop_name?.trim() || r.shopkeeper_name : r.mill_name,
-      sub: shop ? r.shopkeeper_name : null,
-      phone: shop ? r.shop_phone : null,
-      zone: shop ? r.zone : null,
-      district: Array.from(new Set(list.map((x) => x.district).filter(Boolean))).sort().join(", ") || null,
-      times: list.length,
-      days: new Set(list.map((x) => x.issue_date)).size,
-      partners: new Set(list.map((x) => (shop ? x.flour_mill_id : x.shopkeeper_id))).size,
-      b10: sum(list, "disp_10"),
-      b15: sum(list, "disp_15"),
-      b20: sum(list, "disp_20"),
-      bags: sum(list, "disp_total"),
-      last: list.reduce((a, x) => (x.issue_date > a ? x.issue_date : a), ""),
-      rows: sorted,
+      name: shop ? s.shop?.trim() || s.name : giver.name,
+      sub: shop ? s.name : null,
+      phone: shop ? s.phone : null,
+      zone: shop ? s.zone : null,
+      district: Array.from(new Set(list.map((x) => x.shop.district).filter(Boolean))).sort().join(", ") || null,
+      category: shop ? s.category : null,
+      role: shop ? null : giver.role,
+      times: list.filter((x) => x.expected > 0).length,
+      issuedTimes: list.reduce((a, x) => a + x.trucks, 0),
+      partners: new Set(list.map((x) => (shop ? x.giver.id : x.shop.id))).size,
+      expected: list.reduce((a, x) => a + x.expected, 0),
+      issued: list.reduce((a, x) => a + x.issued, 0),
+      last: list.reduce((a, x) => (x.date > a ? x.date : a), ""),
+      rows: [...list].sort((a, b) => b.date.localeCompare(a.date)),
     };
-  }).sort((a, b) => b.times - a.times || b.bags - a.bags || a.name.localeCompare(b.name));
+  }).sort((a, b) => b.times - a.times || b.expected - a.expected || a.name.localeCompare(b.name));
 }

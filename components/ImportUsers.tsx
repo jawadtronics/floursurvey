@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Alert, Button, Card, Td, Th, TableWrap } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import { downloadXlsx, readXlsx } from "@/lib/xlsx";
+import { parseCategory } from "@/lib/shopCategory";
 import type { Zone } from "@/components/UserForm";
 
 type ImportType = "shopkeeper" | "flour_mill" | "survey";
@@ -121,9 +122,9 @@ export function ImportUsers({
     } else {
       downloadXlsx(
         "shopkeepers_sample.xlsx",
-        ["full_name", "licence_number", "phone", "shop_name", "address", "zone", "latitude", "longitude"],
+        ["full_name", "licence_number", "phone", "shop_name", "address", "zone", "latitude", "longitude", "category"],
         [["Ali Traders", "LIC-4471-A", "03001234567", "Ali Kiryana Store", "Shop 12, Main Boulevard",
-          exampleZone, 31.5204, 74.3587]],
+          exampleZone, 31.5204, 74.3587, "Normal"]],
         {
           dropdown: { col: 5, values: zoneNames, rows: 500 },
           textCols: [1, 2],
@@ -161,6 +162,12 @@ export function ImportUsers({
     setErr(null);
     const out: Result[] = [];
     for (const r of rows) {
+      const name = r.full_name || r.email || "(unnamed)";
+      const category = type === "shopkeeper" ? parseCategory(r.category) : "normal";
+      if (category === null) {
+        out.push({ email: name, ok: false, error: `Category "${r.category}" is not Normal, Tandoor or Dealer` });
+        continue;
+      }
       const payload =
         type === "survey"
           ? {
@@ -186,8 +193,13 @@ export function ImportUsers({
               p_district: districtLocked, p_zone: null, p_cnic: r.cnic, p_phone: r.phone,
               p_shop_name: null, p_latitude: null, p_longitude: null,
             };
-      const { error } = await supabase.rpc("admin_create_user", payload);
-      out.push({ email: r.full_name || r.email || "(unnamed)", ok: !error, error: error?.message });
+      const { data: id, error } = await supabase.rpc("admin_create_user", payload);
+      let problem = error?.message;
+      if (!error && category !== "normal") {
+        const c = await supabase.rpc("admin_set_shop_category", { p_id: id, p_category: category });
+        if (c.error) problem = `Created, but the category was not saved: ${c.error.message}`;
+      }
+      out.push({ email: name, ok: !problem, error: problem });
     }
     setResults(out);
     setImporting(false);
@@ -227,6 +239,12 @@ export function ImportUsers({
                 every row has one, listing only the live zones in your district.
               </li>
             )}
+            {type === "shopkeeper" && (
+              <li>
+                <code>category</code> is optional: <strong>Normal</strong>, <strong>Tandoor</strong> or{" "}
+                <strong>Dealer</strong>. Left blank, the shop is Normal.
+              </li>
+            )}
             {type === "survey" && (
               <li>The <code>zone</code> must be one of: {zoneNames.length ? zoneNames.join(", ") : "(no zones yet — ask the Super Admin)"}.</li>
             )}
@@ -261,7 +279,7 @@ export function ImportUsers({
               <thead><tr>
                 <Th>Name</Th>
                 {type === "shopkeeper"
-                  ? <><Th>Shop</Th><Th>Zone</Th><Th>Phone</Th></>
+                  ? <><Th>Shop</Th><Th>Zone</Th><Th>Phone</Th><Th>Category</Th></>
                   : type === "survey"
                   ? <><Th>Email</Th><Th>Zone</Th><Th>Phone</Th></>
                   : <><Th>Email</Th><Th>CNIC</Th><Th>Phone</Th></>}
@@ -271,7 +289,7 @@ export function ImportUsers({
                   <tr key={i}>
                     <Td className="font-medium">{r.full_name}</Td>
                     {type === "shopkeeper"
-                      ? <><Td>{r.shop_name}</Td><Td>{r.zone}</Td><Td>{r.phone}</Td></>
+                      ? <><Td>{r.shop_name}</Td><Td>{r.zone}</Td><Td>{r.phone}</Td><Td>{r.category || "Normal"}</Td></>
                       : type === "survey"
                       ? <><Td>{r.email}</Td><Td>{r.zone}</Td><Td>{r.phone}</Td></>
                       : <><Td>{r.email}</Td><Td>{r.cnic}</Td><Td>{r.phone}</Td></>}

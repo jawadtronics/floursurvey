@@ -6,7 +6,11 @@ export type Role =
   | "shopkeeper"
   | "survey"
   | "visitor"
-  | "zone_manager";
+  | "zone_manager"
+  | "tandoor_adder";
+
+/** What kind of shop a shopkeeper runs. */
+export type ShopCategory = "normal" | "tandoor" | "dealer";
 
 export type LineStatus = "issued" | "received" | "not_received";
 
@@ -19,6 +23,7 @@ export const ROLE_HOME: Record<Role, string> = {
   survey: "/survey",
   visitor: "/visitor",
   zone_manager: "/zones",
+  tandoor_adder: "/tandoor",
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
@@ -30,6 +35,7 @@ export const ROLE_LABEL: Record<Role, string> = {
   survey: "Survey Person",
   visitor: "Visitor",
   zone_manager: "Zone Manager",
+  tandoor_adder: "Tandoor Adder",
 };
 
 export interface Notice {
@@ -65,6 +71,8 @@ export interface Profile {
   address: string | null;
   /** Shopkeepers only. */
   tehsil?: string | null;
+  /** Shopkeepers only; null for everyone else. */
+  shop_category?: ShopCategory | null;
   is_active: boolean;
   created_at: string;
   created_by_name?: string | null;
@@ -288,6 +296,9 @@ export interface AdvanceRow {
   issued_10: number; issued_15: number; issued_20: number; issued_bags: number;
   var_10: number; var_15: number; var_20: number;
   tehsil?: string | null;
+  shop_category?: ShopCategory | null;
+  /** mill_name may be a flour mill or a Tandoor Adder. */
+  giver_role?: Role | null;
 }
 
 export interface ProfileNote {
@@ -315,6 +326,15 @@ export interface MillQuota {
   adv_bags: number;
   /** Date the regular quota in force was set; earlier than target_date when carried forward. */
   regular_set_on: string | null;
+  /** Share of each quota that counts as required, set per district. */
+  regular_pct: number;
+  kpk_pct: number;
+  grinding_pct: number;
+  /** Date those percentages were set; null while the district uses the standard 70%. */
+  pct_set_on: string | null;
+  required_kg: number;
+  /** Expected advance for the date in kg, 10 kg and 20 kg bags only. */
+  expected_kg: number;
 }
 
 // Variance flagging (Q14): serious if > 5 bags OR > 10% of received.
@@ -366,6 +386,9 @@ export interface PublicRow {
   shop_name: string | null;
   shop_address: string | null;
   tehsil?: string | null;
+  shop_category?: ShopCategory | null;
+  giver_id?: string;
+  giver_role?: Role | null;
   phone: string | null;
   shop_latitude: number | null;
   shop_longitude: number | null;
